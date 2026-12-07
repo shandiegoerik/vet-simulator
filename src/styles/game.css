@@ -76,7 +76,12 @@ button.active { background: #d6e6d7; }
 #layout-toolbar { position: absolute; left: 50%; top: 10px; transform: translateX(-50%); z-index: 30; display: none; align-items: center; gap: 6px; flex-wrap: wrap; justify-content: center; background: #213b34f2; color: #fff; border-radius: 14px; padding: 8px 10px; max-width: 96%; pointer-events: auto; font-size: 12px; }
 #layout-toolbar span { margin-right: 4px; }
 #layout-toolbar button { min-height: 40px; padding: 6px 10px; font-size: 12px; background: #f5f1e6; color: var(--ink); }
-#layout-toolbar button.primary { background: var(--ink); color: #fff; }
+#layout-toolbar button:hover { background: #fffdf2; }
+/* Simpan pakai pill terang yang sama seperti Batal: background .primary
+   (var(--ink)) sama gelapnya dengan toolbar, jadi pill-nya tidak terlihat
+   dan hanya teks putihnya yang tampak seperti teks polos. */
+#layout-toolbar button.primary { background: #f5f1e6; color: var(--ink); }
+#layout-toolbar button.primary:hover { background: #fffdf2; }
 #hud.layout-edit #touch-ui { display: block !important; }
 #hud.layout-edit .draggable { outline: 3px dashed var(--gold); outline-offset: 3px; cursor: grab; }
 #hud.layout-edit .draggable:active { cursor: grabbing; }
