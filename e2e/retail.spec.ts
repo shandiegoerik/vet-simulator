@@ -24,6 +24,47 @@ test('judul tampil, new game masuk ke toko 3D', async ({ page }) => {
   expect(hasGl).toBe(true);
 });
 
+test('new game dengan save lama: konfirmasi inline dua ketukan, tanpa dialog native', async ({ page }) => {
+  const dialogs: string[] = [];
+  page.on('dialog', (d) => dialogs.push(d.type()));
+  // Buat save dulu lewat permainan baru
+  await page.click('#btn-newgame');
+  await page.click('#btn-confirm-new');
+  await expect(page.locator('#hud')).toBeVisible();
+  await page.evaluate(() => {
+    const v = (window as unknown as { __vet: { game: { state: unknown } } }).__vet;
+    localStorage.setItem('vet-simulator.save.v1', JSON.stringify(v.game.state));
+  });
+  await page.reload();
+  await expect(page.locator('#btn-continue')).toBeVisible();
+  // Permainan Baru saat save lama ada: ketukan pertama hanya mempersenjatai
+  await page.click('#btn-newgame');
+  await page.fill('#input-shopname', 'Paw & Care');
+  await page.click('#btn-confirm-new');
+  await expect(page.locator('#hud')).toBeHidden();
+  await expect(page.locator('#btn-confirm-new')).toContainText('Yakin timpa');
+  // Ketukan kedua: game baru jalan — Day 1, Rp 1.000.000, 0 XP
+  await page.click('#btn-confirm-new');
+  await expect(page.locator('#hud')).toBeVisible();
+  await expect(page.locator('#hud-cash')).toContainText('Rp 1.000.000');
+  await expect(page.locator('#hud-day')).toContainText('HARI 1');
+  await expect(page.locator('#hud-xp')).toContainText('0 / 120 XP');
+  // Tidak ada dialog native sama sekali (dulu: window.confirm dibatalkan
+  // otomatis sehingga tombol tampak tidak merespons)
+  expect(dialogs).toEqual([]);
+});
+
+test('judul tidak bisa ditutup ke scene kosong', async ({ page }) => {
+  await expect(page.locator('.titlecard')).toBeVisible();
+  // Judul tidak punya tombol X
+  await expect(page.locator('.modal .close')).toHaveCount(0);
+  // Klik latar di luar kartu modal (overlay) tidak boleh menutup judul
+  await page.mouse.click(40, 680);
+  await expect(page.locator('.titlecard')).toBeVisible();
+  await expect(page.locator('#overlay')).toHaveClass(/open/);
+  await expect(page.locator('#hud')).toBeHidden();
+});
+
 test('alur retail baru: buka toko → pelanggan → Layani → klik katalog → otomatis terbayar', async ({ page }) => {
   await page.click('#btn-newgame');
   await page.click('#btn-confirm-new');

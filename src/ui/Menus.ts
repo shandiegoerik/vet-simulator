@@ -56,8 +56,8 @@ export class Menus {
     this.cb.onModalClose();
   }
 
-  private header(sub: string, title: string): string {
-    return `<div class="modhead"><div><div class="tiny">${sub}</div><h2>${title}</h2></div><button class="close" data-action="close" aria-label="Tutup">✕</button></div>`;
+  private header(sub: string, title: string, closable = true): string {
+    return `<div class="modhead"><div><div class="tiny">${sub}</div><h2>${title}</h2></div>${closable ? '<button class="close" data-action="close" aria-label="Tutup">✕</button>' : ''}</div>`;
   }
 
   bindCommon(): void {
@@ -71,7 +71,9 @@ export class Menus {
 
   // ── Judul ───────────────────────────────────────────────────────────────
   showTitle(hasSave: boolean, saveInfo: string): void {
-    const html = this.header('Selamat datang', 'Vet Simulator') + `
+    // Judul tidak punya tombol ✕: menutup judul tanpa game aktif akan
+    // meninggalkan scene 3D tanpa HUD dan tanpa jalan kembali.
+    const html = this.header('Selamat datang', 'Vet Simulator', false) + `
       <div class="titlecard">
         <div style="font-size:56px">🐾</div>
         <h2>Vet<br>Simulator</h2>
@@ -90,14 +92,28 @@ export class Menus {
       </div>`;
     this.open(html, false, true);
     document.getElementById('btn-continue')?.addEventListener('click', () => this.cb.onContinue());
+    // Konfirmasi timpa save dilakukan inline (dua ketukan), BUKAN
+    // window.confirm: dialog native memblokir dan di lingkungan
+    // otomatis / browser harness ditolak otomatis, sehingga klik
+    // "Mulai Berjualan" tampak tidak merespons sama sekali.
+    let armOverwrite = false;
+    const confirmBtn = document.getElementById('btn-confirm-new')!;
     document.getElementById('btn-newgame')!.addEventListener('click', () => {
       const f = document.getElementById('newgame-form')!;
       f.style.display = f.style.display === 'none' ? 'block' : 'none';
+      if (f.style.display === 'none') {
+        armOverwrite = false;
+        confirmBtn.textContent = 'Mulai Berjualan';
+      }
     });
-    document.getElementById('btn-confirm-new')!.addEventListener('click', () => {
+    confirmBtn.addEventListener('click', () => {
       const name = (document.getElementById('input-shopname') as HTMLInputElement).value.trim() || 'Paw & Care';
       const tut = (document.getElementById('input-tutorial') as HTMLInputElement).checked;
-      if (hasSave && !window.confirm('Save lama akan ditimpa. Lanjutkan?')) return;
+      if (hasSave && !armOverwrite) {
+        armOverwrite = true;
+        confirmBtn.textContent = '⚠️ Yakin timpa save lama? Klik lagi';
+        return;
+      }
       this.cb.onNewGame(name, tut);
     });
     document.getElementById('btn-title-settings')!.addEventListener('click', () => this.showSettings(true));

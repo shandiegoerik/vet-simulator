@@ -111,7 +111,14 @@ const menus = new Menus(game, {
     game.paused = true;
   },
   onModalClose: () => {
-    if (context === 'title') return;
+    if (context === 'title') {
+      // Judul tidak boleh ditutup tanpa game aktif: menutupnya akan
+      // meninggalkan scene 3D tanpa HUD dan tanpa jalan kembali.
+      // Tampilkan lagi judulnya (info save dibaca ulang).
+      const s = readSave(localStorage);
+      menus.showTitle(s.ok, s.ok ? `Hari ${s.save.day} · ${fmtRp(s.save.cash)}` : '');
+      return;
+    }
     context = 'gameplay';
     input.context = 'gameplay';
     game.paused = false;
@@ -135,7 +142,6 @@ const menus = new Menus(game, {
     input.context = 'title';
     game.paused = true;
     input.releasePointer();
-    menus.close();
     hudEl.style.display = 'none';
     const s = readSave(localStorage);
     menus.showTitle(s.ok, s.ok ? `Hari ${s.save.day} · ${fmtRp(s.save.cash)}` : '');
@@ -224,10 +230,12 @@ rewireGame();
 
 function startGameplay(): void {
   hasStarted = true;
-  menus.close();
-  hudEl.style.display = 'flex';
+  // Konteks HARUS gameplay dulu sebelum menus.close(): onModalClose
+  // menampilkan lagi judul bila konteks masih 'title'.
   context = 'gameplay';
   input.context = 'gameplay';
+  menus.close();
+  hudEl.style.display = 'flex';
   lastPhase = game.state.phase;
   game.paused = false;
   scene.setQuality(game.state.settings.quality);
