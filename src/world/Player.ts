@@ -1,41 +1,50 @@
-// ── Pemain first-person: WASD + mouse look + tabrakan AABB geser ──────────
+// ── Pemain third-person: WASD relatif kamera + orbit kamera + tabrakan ───
 import { SHOP, type Collider } from './Scene';
+import { clampPitch, moveDirection, turnToward, CAM_PITCH_DEFAULT } from './ThirdPersonCamera';
 
 export class Player {
   x: number;
   z: number;
+  /** yaw = arah kamera (dan arah pandang). pitch = ketinggian orbit kamera. */
   yaw: number;
   pitch: number;
-  readonly eye = 1.65;
+  /** Arah hadap badan karakter (halus mengikuti arah gerak). */
+  facing: number;
+  walkPhase = 0;
+  moving = false;
   readonly radius = 0.35;
   readonly speed = 2.5;
   keys = new Set<string>();
 
-  constructor(x = 0, z = 3.6, yaw = Math.PI, pitch = 0) {
+  // Spawn TPP: di tengah toko menghadap ke rak belakang (yaw 0 = kamera di
+  // selatan, melihat ke utara) supaya toko langsung terlihat keseluruhan.
+  constructor(x = 0, z = 2.0, yaw = 0, pitch = CAM_PITCH_DEFAULT) {
     this.x = x;
     this.z = z;
     this.yaw = yaw;
-    this.pitch = pitch;
+    this.pitch = clampPitch(pitch);
+    this.facing = yaw + Math.PI; // badan menghadap menjauhi kamera (ke arah jalan)
   }
 
   look(dx: number, dy: number, sensitivity: number): void {
     this.yaw -= dx * 0.0022 * sensitivity;
-    this.pitch = Math.max(-1.4, Math.min(1.4, this.pitch - dy * 0.0022 * sensitivity));
+    // Seret mouse ke atas (dy negatif) → kamera naik, melihat toko dari atas.
+    this.pitch = clampPitch(this.pitch - dy * 0.0022 * sensitivity);
   }
 
-  /** Gerak dengan tabrakan: coba sumbu X lalu Z (geser di dinding). */
+  /** Gerak relatif kamera dengan tabrakan: coba sumbu X lalu Z (geser). */
   move(dt: number, colliders: Collider[]): void {
-    let fx = 0;
-    let fz = 0;
-    const k = this.keys;
-    if (k.has('KeyW') || k.has('ArrowUp')) { fx -= Math.sin(this.yaw); fz -= Math.cos(this.yaw); }
-    if (k.has('KeyS') || k.has('ArrowDown')) { fx += Math.sin(this.yaw); fz += Math.cos(this.yaw); }
-    if (k.has('KeyA') || k.has('ArrowLeft')) { fx -= Math.cos(this.yaw); fz += Math.sin(this.yaw); }
-    if (k.has('KeyD') || k.has('ArrowRight')) { fx += Math.cos(this.yaw); fz -= Math.sin(this.yaw); }
-    const len = Math.hypot(fx, fz);
-    if (len < 0.001) return;
-    const vx = (fx / len) * this.speed * dt;
-    const vz = (fz / len) * this.speed * dt;
+    const dir = moveDirection(this.yaw, this.keys);
+    if (Math.hypot(dir.x, dir.z) < 0.001) {
+      this.moving = false;
+      return;
+    }
+    this.moving = true;
+    this.walkPhase += dt * 9;
+    // Badan berputar halus ke arah gerak (bukan langsung lompat).
+    this.facing = turnToward(this.facing, Math.atan2(dir.x, dir.z), dt * 10);
+    const vx = dir.x * this.speed * dt;
+    const vz = dir.z * this.speed * dt;
     const nx = this.x + vx;
     if (!this.hits(nx, this.z, colliders)) this.x = nx;
     const nz = this.z + vz;
@@ -51,7 +60,7 @@ export class Player {
     return false;
   }
 
-  /** Interactable terdekat dalam jangkauan & di depan pemain. */
+  /** Interactable terdekat dalam jangkauan & di depan arah kamera. */
   nearestInteractable<T extends { x: number; z: number }>(items: T[], maxDist = 2.2): T | null {
     let best: T | null = null;
     let bestD = maxDist;

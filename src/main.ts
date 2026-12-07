@@ -1,8 +1,9 @@
 // ── Vet Simulator — titik masuk: wiring Game + Scene + Input + UI ─────────
 import './styles/game.css';
 import { Game, newGameState } from './core/Game';
-import { ShopScene } from './world/Scene';
+import { ShopScene, SHOP } from './world/Scene';
 import { Player } from './world/Player';
+import { clampCameraPosition, clampPitch, desiredCameraPosition, CAM_TARGET_HEIGHT } from './world/ThirdPersonCamera';
 import { InputManager } from './input/InputManager';
 import { HUD } from './ui/HUD';
 import { Menus } from './ui/Menus';
@@ -97,7 +98,8 @@ function syncPlayerFromSave(): void {
   player.x = game.state.player.x;
   player.z = game.state.player.z;
   player.yaw = game.state.player.yaw;
-  player.pitch = game.state.player.pitch;
+  // Save lama menyimpan pitch kamera lama (±1,4) — jepit ke rentang orbit TPP.
+  player.pitch = clampPitch(game.state.player.pitch);
 }
 
 // ── UI ─────────────────────────────────────────────────────────────────────
@@ -320,9 +322,14 @@ function frame(now: number): void {
     game.state.player.pitch = player.pitch;
   }
 
-  // Kamera
-  scene.camera.position.set(player.x, player.eye, player.z);
-  scene.camera.rotation.set(player.pitch, player.yaw, 0);
+  // Kamera third-person: orbit di belakang + di atas karakter, dijepit
+  // agar tidak menembus dinding/rak. Karakter selalu terlihat.
+  const camTarget = { x: player.x, y: CAM_TARGET_HEIGHT, z: player.z };
+  const desired = desiredCameraPosition(camTarget, player.yaw, player.pitch);
+  const camPos = clampCameraPosition(desired, camTarget, scene.colliders, SHOP);
+  scene.camera.position.set(camPos.x, camPos.y, camPos.z);
+  scene.camera.lookAt(camTarget.x, camTarget.y, camTarget.z);
+  scene.updatePlayer(player.x, player.z, player.facing, player.moving, player.walkPhase, game.state.settings.reducedMotion);
 
   // Prompt interaksi
   if (context === 'gameplay') {

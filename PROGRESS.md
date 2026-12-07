@@ -5,10 +5,10 @@ Checklist per fase (gate pass/fail). Diperbarui tiap fase selesai.
 ## P0 — Repo + Vite + TS + scene + input + HUD
 - [x] Scaffold Vite vanilla-ts + Three.js + Vitest + Playwright, `package-lock.json` ter-commit
 - [x] Scene 3D low-poly toko 8m × 10m: lantai, dinding cream, aksen sage, kayu, rak A/B/C, kasir, pintu, pintu Grooming (L3) & Klinik (L5) terkunci, gudang, titik pengiriman luar, kucing di karpet, lampu plafon, papan PAW & CARE
-- [x] Player first-person: mata 1,65m, FOV 70, jalan 2,5 m/s, WASD + mouse look pointer-lock, E, 1–4, H, Tab, Esc, panah alternatif
+- [x] Player third-person (TPP): karakter terlihat dari belakang, kamera orbit ~4 m / FOV 60, jalan 2,5 m/s relatif kamera, WASD + mouse/drag putar kamera, E, 1–4, H, Tab, Esc, panah alternatif
 - [x] Tabrakan AABB + geser; tidak bisa menembus dinding/kasir/rak
 - [x] Prompt interaksi dalam 2,2m (nearest interactable + arah pandang)
-- [x] HUD sesuai preview: hari/jam, kas, reputasi, level/XP, misi, kartu pesanan, crosshair, prompt E, hotbar 4 slot, tombol HP/Kasir, hint kontrol
+- [x] HUD sesuai preview: hari/jam, kas, reputasi, level/XP, misi, kartu pesanan, penanda titik kecil, prompt E, hotbar 4 slot, tombol HP/Kasir, hint kontrol
 - [x] Mobile landscape: joystick virtual, drag lihat, tombol E, overlay portrait, safe-area, target ≥44px
 - [x] Layar judul: Lanjutkan (hanya bila save valid), Permainan Baru (konfirmasi timpa, nama toko, opsi tutorial), Pengaturan, Kredit
 - **Gate P0: PASS** — typecheck bersih, build berhasil, scene dirender (verifikasi e2e WebGL2)
@@ -36,9 +36,21 @@ Checklist per fase (gate pass/fail). Diperbarui tiap fase selesai.
 - [x] Deploy prep: workflow GitHub Pages, README (run/deploy/STB), ASSET_LICENSES.md
 - **Gate P2: PASS** — `npm ci`, typecheck, `npm test` (30 lolos), `npm run build`, e2e 15 lolos + 3 skip (Chromium + mobile landscape, headless Chrome 157 via vite preview)
 
+## TPP — Kamera third-person (2026-12-07, atas permintaan Erik)
+- [x] Kamera first-person diganti third-person: karakter pemain terlihat dari belakang (primitif asli: topi + celemek sage, ±1,7 m), kamera orbit ~4 m di belakang / ~2,3 m di atas, FOV 60, pitch orbit -0,15…0,6
+- [x] Gerak WASD relatif arah kamera; badan berputar halus ke arah gerak + animasi jalan (ayun kaki/tangan, bob); spawn baru di tengah toko menghadap rak belakang supaya toko langsung terlihat keseluruhan
+- [x] Kamera dijepit di dalam ruangan + ditarik mendekat bila dinding/rak menghalangi (cek seluruh segmen target→kamera); drag-orbit mouse sebagai fallback bila pointer lock ditolak; joystick mobile tetap relatif kamera
+- [x] Crosshair diganti penanda titik kecil; semua teks FPS/first-person dihapus dari HUD, hint, pengaturan, index.html, README, PROGRESS (plan.md dibiarkan sebagai PRD awal)
+- [x] Save lama tetap kompatibel (pitch lama dijepit ke rentang orbit)
+- **Gate TPP: PASS** — typecheck bersih, Vitest 47/47 (17 baru di tests/tpp.test.ts), build OK (JS gzip 145,6 KB), e2e 17 lolos + 3 skip (Chromium + mobile-landscape), screenshot spawn terverifikasi: Rak A/B/C, kasir, pintu Grooming/Klinik, dan Mochi terlihat sekaligus, tanpa console error
+
 ## P3 — Grooming L3–4 — BELUM DIMULAI
 ## P4 — Klinik L5–6 — BELUM DIMULAI
 ## P5 — L7–10 — BELUM DIMULAI
+
+## Deploy — GitHub Pages (2026-12-07)
+- Repo `shandiegoerik/vet-simulator` (public, branch main), commit `5972850` pushed via SSH deploy key `vet-simulator-deploy` (`~/.ssh/vet_simulator_deploy`, port 443 via egress proxy — port 22 blocked on VM). MCP push_files/create_repository return 403 for this repo (GitHub App write not effective despite installation selection).
+- Pages source: GitHub Actions. First workflow run failed at Setup Pages because push fired before Pages was enabled; re-run succeeded in 25s. Live and verified: https://shandiegoerik.github.io/vet-simulator/ (title screen + 3D canvas render, no console errors).
 
 ## Isu yang diketahui
 - Pointer lock hanya desktop; di e2e, interaksi lewat command/UI (bukan klik canvas).

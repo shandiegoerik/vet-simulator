@@ -18,6 +18,8 @@ export class InputManager {
   private canvas: HTMLCanvasElement;
   private cb: InputCallbacks;
   private touchLook: { id: number; x: number; y: number } | null = null;
+  // Drag-orbit fallback (bila pointer lock ditolak / tidak tersedia)
+  private dragLook: { x: number; y: number } | null = null;
 
   constructor(canvas: HTMLCanvasElement, cb: InputCallbacks) {
     this.canvas = canvas;
@@ -36,6 +38,18 @@ export class InputManager {
         canvas.requestPointerLock();
       }
     });
+    // Drag orbit dengan mouse (tanpa pointer lock): klik-tahan lalu seret.
+    canvas.addEventListener('mousedown', (e) => {
+      if (this.context === 'gameplay' && !this.isTouch() && e.button === 0) {
+        this.dragLook = { x: e.clientX, y: e.clientY };
+      }
+    });
+    document.addEventListener('mousemove', (e) => {
+      if (this.pointerLocked || this.context !== 'gameplay' || !this.dragLook) return;
+      this.cb.onLook((e.clientX - this.dragLook.x) * 1.5, (e.clientY - this.dragLook.y) * 1.5);
+      this.dragLook = { x: e.clientX, y: e.clientY };
+    });
+    document.addEventListener('mouseup', () => { this.dragLook = null; });
     // Sentuhan: drag di kanan layar = lihat, joystick dikelola TouchControls
     canvas.addEventListener('touchstart', (e) => this.onTouchStart(e), { passive: false });
     canvas.addEventListener('touchmove', (e) => this.onTouchMove(e), { passive: false });

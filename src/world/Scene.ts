@@ -35,13 +35,19 @@ export class ShopScene {
   private extraShelfGroup: THREE.Group | null = null;
   private catTail: THREE.Object3D | null = null;
   private catGroup = new THREE.Group();
+  /** Karakter pemain (TPP) + sendi untuk animasi jalan. */
+  readonly playerGroup = new THREE.Group();
+  private playerLegL = new THREE.Group();
+  private playerLegR = new THREE.Group();
+  private playerArmL = new THREE.Group();
+  private playerArmR = new THREE.Group();
   private dirLight: THREE.DirectionalLight;
   private clock = 0;
 
   constructor(canvas: HTMLCanvasElement) {
     this.renderer = new THREE.WebGLRenderer({ canvas, antialias: true, powerPreference: 'low-power' });
     this.renderer.outputColorSpace = THREE.SRGBColorSpace;
-    this.camera = new THREE.PerspectiveCamera(70, 1, 0.1, 60);
+    this.camera = new THREE.PerspectiveCamera(60, 1, 0.1, 60);
     this.camera.rotation.order = 'YXZ';
     this.scene.background = new THREE.Color(0xdfe8d8);
     this.scene.fog = new THREE.Fog(0xdfe8d8, 18, 40);
@@ -61,6 +67,7 @@ export class ShopScene {
     this.buildWarehouse();
     this.buildCat();
     this.buildSigns();
+    this.buildPlayerCharacter();
     this.scene.add(this.npcGroup);
     this.scene.add(this.deliveryGroup);
   }
@@ -345,6 +352,64 @@ export class ShopScene {
     sign.scale.set(2.6, 0.65, 1);
     this.scene.add(sign);
     // Tanda "BUKA/TUTUP" di pintu — diganti via update()
+  }
+
+  // ── Karakter pemain (TPP): primitif asli, apron sage, tinggi ±1,7 m ────
+  //    Model menghadap +z (depan = arah facing). Sendi kaki/tangan diputar
+  //    dari pangkal (grup) agar ayunan jalan terlihat wajar.
+  private buildPlayerCharacter(): void {
+    const g = this.playerGroup;
+    const skin = new THREE.MeshLambertMaterial({ color: 0xe4b996 });
+    const ink = new THREE.MeshLambertMaterial({ color: INK });
+    const sage = new THREE.MeshLambertMaterial({ color: SAGE });
+    const hairMat = new THREE.MeshLambertMaterial({ color: 0x4d473b });
+    const mkLimb = (w: number, h: number, d: number, mat: THREE.Material, px: number, py: number) => {
+      const pivot = new THREE.Group();
+      pivot.position.set(px, py, 0);
+      const mesh = new THREE.Mesh(new THREE.BoxGeometry(w, h, d), mat);
+      mesh.position.y = -h / 2;
+      pivot.add(mesh);
+      g.add(pivot);
+      return pivot;
+    };
+    this.playerLegL = mkLimb(0.14, 0.55, 0.14, ink, -0.1, 0.55);
+    this.playerLegR = mkLimb(0.14, 0.55, 0.14, ink, 0.1, 0.55);
+    this.playerArmL = mkLimb(0.11, 0.5, 0.11, sage, -0.32, 1.3);
+    this.playerArmR = mkLimb(0.11, 0.5, 0.11, sage, 0.32, 1.3);
+    // Badan: kemeja ink + celemek sage di depan
+    const torso = new THREE.Mesh(new THREE.CylinderGeometry(0.2, 0.24, 0.6, 10), ink);
+    torso.position.y = 0.85;
+    g.add(torso);
+    const apron = new THREE.Mesh(new THREE.BoxGeometry(0.34, 0.5, 0.06), sage);
+    apron.position.set(0, 0.88, 0.2);
+    g.add(apron);
+    // Kepala + rambut + topi sage
+    const head = new THREE.Mesh(new THREE.SphereGeometry(0.19, 14, 12), skin);
+    head.position.y = 1.42;
+    g.add(head);
+    const hair = new THREE.Mesh(new THREE.SphereGeometry(0.2, 14, 10, 0, Math.PI * 2, 0, Math.PI / 2), hairMat);
+    hair.position.y = 1.46;
+    g.add(hair);
+    const cap = new THREE.Mesh(new THREE.CylinderGeometry(0.2, 0.2, 0.07, 12), sage);
+    cap.position.y = 1.58;
+    g.add(cap);
+    const brim = new THREE.Mesh(new THREE.BoxGeometry(0.3, 0.03, 0.14), sage);
+    brim.position.set(0, 1.55, 0.2);
+    g.add(brim);
+    this.scene.add(g);
+  }
+
+  /** Perbarui posisi, arah hadap, dan animasi jalan karakter pemain. */
+  updatePlayer(x: number, z: number, facing: number, moving: boolean, walkPhase: number, reducedMotion: boolean): void {
+    const g = this.playerGroup;
+    g.position.set(x, 0, z);
+    g.rotation.y = facing;
+    const swing = moving && !reducedMotion ? Math.sin(walkPhase) * 0.55 : 0;
+    this.playerLegL.rotation.x = swing;
+    this.playerLegR.rotation.x = -swing;
+    this.playerArmL.rotation.x = -swing * 0.7;
+    this.playerArmR.rotation.x = swing * 0.7;
+    g.position.y = moving && !reducedMotion ? Math.abs(Math.cos(walkPhase)) * 0.04 : 0;
   }
 
   private textSprite(text: string, fg: string, bg: string, w: number, h: number): THREE.Sprite {

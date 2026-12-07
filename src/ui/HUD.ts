@@ -41,10 +41,10 @@ export class HUD {
         <div class="panel mission" id="mission-panel"><div class="tiny">Misi hari ini</div><div id="mission-list"></div></div>
         <div class="panel order" id="order-card" style="display:none"></div>
       </div>
-      <div class="cross">+</div>
+      <div class="tpp-dot" aria-hidden="true"></div>
       <button class="prompt" id="interact-prompt" style="display:none"></button>
       <div class="hud-bottom">
-        <div class="hint" id="controls-hint">W A S D · Jalan &nbsp;|&nbsp; Klik dunia lalu gerakkan Mouse untuk melihat &nbsp;|&nbsp; E · Interaksi &nbsp;|&nbsp; H · HP &nbsp;|&nbsp; Tab · Tas</div>
+        <div class="hint" id="controls-hint">W A S D · Jalan &nbsp;|&nbsp; Mouse / Drag · Putar kamera &nbsp;|&nbsp; E · Interaksi &nbsp;|&nbsp; H · HP &nbsp;|&nbsp; Tab · Tas</div>
         <div class="slots" id="hotbar"></div>
         <div class="tools">
           <button class="tool" id="btn-phone">📱<small>HP · H</small></button>

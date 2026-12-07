@@ -135,6 +135,37 @@ test('save tersimpan dan bisa dilanjutkan (reload)', async ({ page }) => {
   await expect(page.locator('#hud-cash')).toContainText('Rp 777.000');
 });
 
+test('tpp: kamera di belakang karakter dan karakter terlihat', async ({ page }) => {
+  await page.click('#btn-newgame');
+  await page.click('#btn-confirm-new');
+  await expect(page.locator('#hud')).toBeVisible();
+  // Tidak ada lagi crosshair FPS; penanda titik kecil TPP yang tampil
+  await expect(page.locator('.cross')).toHaveCount(0);
+  await expect(page.locator('.tpp-dot')).toBeVisible();
+  const cam = await page.evaluate(() => {
+    const v = (window as unknown as { __vet: {
+      player: { x: number; z: number };
+      scene: { camera: { position: { x: number; y: number; z: number } }; playerGroup: { visible: boolean; position: { x: number; z: number } } };
+    } }).__vet;
+    const c = v.scene.camera.position;
+    const p = v.player;
+    return {
+      dist: Math.hypot(c.x - p.x, c.y - 1.3, c.z - p.z),
+      camY: c.y,
+      charVisible: v.scene.playerGroup.visible,
+      charX: v.scene.playerGroup.position.x,
+      charZ: v.scene.playerGroup.position.z,
+      playerX: p.x,
+      playerZ: p.z,
+    };
+  });
+  expect(cam.charVisible).toBe(true);
+  expect(cam.dist).toBeGreaterThan(2); // kamera di belakang, bukan di kepala
+  expect(cam.camY).toBeGreaterThan(1.5); // kamera di atas karakter
+  expect(cam.charX).toBeCloseTo(cam.playerX);
+  expect(cam.charZ).toBeCloseTo(cam.playerZ);
+});
+
 test('tidak ada error konsol & tidak ada request eksternal', async ({ page }) => {
   const errors: string[] = [];
   const external: string[] = [];

@@ -1,6 +1,6 @@
 # Vet Simulator — From Pet Shop to Animal Hospital
 
-Game simulasi pet shop **first-person low-poly** yang berjalan sepenuhnya di browser.
+Game simulasi pet shop **third-person low-poly** yang berjalan sepenuhnya di browser.
 Bahasa Indonesia, mata uang Rupiah, tanpa server/backend, save lokal.
 
 > Status: **MVP Fase P0–P2** — retail Level 1–2 lengkap (jualan, supplier, harga,
@@ -23,9 +23,11 @@ Node ≥ 20 (dikembangkan dengan Node 24.22.1). `package-lock.json` ikut di-comm
 
 ## Cara bermain
 
-- **WASD** jalan · **Mouse** lihat (klik canvas untuk pointer lock) · **E** interaksi
+- **Kamera third-person (TPP):** karakter terlihat dari belakang — kamera orbit
+  ~4 m di belakang, ~2,3 m di atas. **WASD** jalan (relatif arah kamera) ·
+  **Mouse / drag** putar kamera (klik canvas untuk pointer lock) · **E** interaksi
 - **1–4** pilih slot tangan · **Q** kembalikan barang · **H** HP · **Tab** buku kas · **Esc** jeda
-- Mobile landscape: joystick kiri, drag kanan untuk melihat, tombol **E**.
+- Mobile landscape: joystick kiri jalan (relatif kamera), drag kanan untuk memutar kamera, tombol **E**.
 - Alur: buka toko (pintu / HP) → pelanggan datang & memesan → ambil barang dari
   rak (E) → letakkan di kasir → terima pembayaran → tutup toko → laporan → hari
   berikutnya. Pesan stok lewat HP → Supplier; ambil kotak pengiriman di depan toko.
@@ -37,7 +39,7 @@ src/
   core/       Game.ts (simulasi murni, command atomik, fixed timestep 1/30)
   data/       products.ts, levels.ts, customers.ts (katalog, progresi, misi)
   systems/    Inventory.ts, Economy.ts, Save.ts (validasi skema v1)
-  world/      Scene.ts (Three.js), Player.ts (tabrakan AABB geser)
+  world/      Scene.ts (Three.js), Player.ts (karakter TPP + tabrakan AABB geser), ThirdPersonCamera.ts (matematika kamera)
   input/      InputManager.ts (keyboard/mouse/sentuh)
   ui/         HUD.ts, Menus.ts (HP, kasir, rak, laporan, pengaturan, judul)
   styles/     game.css
