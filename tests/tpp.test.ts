@@ -78,6 +78,64 @@ describe('kamera TPP', () => {
   });
 });
 
+describe('resolveCameraPosition (anti-glitch dinding)', () => {
+  it('pemain menempel dinding: kamera tidak jatuh ke kepala pemain (jarak ≥ 1,6 m)', () => {
+    for (const [x, z, yaw] of [
+      [0, -4.4, Math.PI], // punggung ke dinding belakang
+      [0, 4.4, 0], // punggung ke pintu selatan
+      [3.4, 0, Math.PI / 2], // punggung ke dinding kanan
+      [-3.4, 0, -Math.PI / 2], // punggung ke dinding kiri
+      [-3.4, -4.4, Math.PI * 0.75], // sudut toko
+    ] as const) {
+      const t = { x, y: 1.3, z };
+      const cam = clampCameraPosition(desiredCameraPosition(t, yaw, 0.32), t, [], BOUNDS);
+      const dist = Math.hypot(cam.x - t.x, cam.y - t.y, cam.z - t.z);
+      expect(dist).toBeGreaterThanOrEqual(1.6);
+      expect(cam.x).toBeGreaterThanOrEqual(BOUNDS.minX + 0.3);
+      expect(cam.x).toBeLessThanOrEqual(BOUNDS.maxX - 0.3);
+      expect(cam.z).toBeGreaterThanOrEqual(BOUNDS.minZ + 0.3);
+      expect(cam.z).toBeLessThanOrEqual(BOUNDS.maxZ - 0.3);
+      expect(cam.y).toBeLessThanOrEqual(3.0);
+    }
+  });
+  it('pemain di luar (ambil pengiriman): kamera tidak menembus dinding depan', () => {
+    const outside = { minX: -4, maxX: 4, minZ: -5, maxZ: 8 };
+    const wallBoxes = [
+      { minX: -4, maxX: -0.8, minZ: 5.0, maxZ: 5.2, top: 3.2 },
+      { minX: 0.8, maxX: 4, minZ: 5.0, maxZ: 5.2, top: 3.2 },
+    ];
+    const t = { x: 1.6, y: 1.3, z: 6.2 }; // di trotoar, ambil pengiriman
+    const cam = clampCameraPosition(desiredCameraPosition(t, 0, 0.32), t, wallBoxes, outside);
+    const dist = Math.hypot(cam.x - t.x, cam.y - t.y, cam.z - t.z);
+    expect(dist).toBeGreaterThanOrEqual(1.6);
+    // Kamera di luar tembok (z > 5,2) atau di dalam toko — tidak di DALAM tembok
+    const inWall =
+      cam.z > 5.0 - 0.3 && cam.z < 5.2 + 0.3 && cam.y < 3.2 && (cam.x < -0.8 + 0.3 || cam.x > 0.8 - 0.3);
+    expect(inWall).toBe(false);
+  });
+  it('kamera di atas rak tidak ditarik masuk (halangan punya tinggi)', () => {
+    const t = { x: 0, y: 1.3, z: 0 };
+    const shelf = [{ minX: -1.3, maxX: 1.3, minZ: 2.6, maxZ: 3.4, top: 2.0 }];
+    // Pitch tinggi → kamera y ~2,5, di atas rak 2,0: boom penuh dipertahankan
+    const desired = desiredCameraPosition(t, 0, 0.5);
+    expect(desired.y).toBeGreaterThan(2.0);
+    const clamped = clampCameraPosition(desired, t, shelf, BOUNDS);
+    expect(Math.hypot(clamped.x - t.x, clamped.z - t.z)).toBeCloseTo(
+      Math.hypot(desired.x - t.x, desired.z - t.z),
+      5,
+    );
+  });
+  it('rak setinggi langit (tanpa top) tetap memendekkan boom', () => {
+    const t = { x: 0, y: 1.3, z: 0 };
+    const shelf = [{ minX: -1.3, maxX: 1.3, minZ: 2.6, maxZ: 3.4 }];
+    const desired = desiredCameraPosition(t, 0, 0.1);
+    const clamped = clampCameraPosition(desired, t, shelf, BOUNDS);
+    expect(Math.hypot(clamped.x - t.x, clamped.z - t.z)).toBeLessThan(
+      Math.hypot(desired.x - t.x, desired.z - t.z),
+    );
+  });
+});
+
 describe('turnToward (putar badan lewat jalur terpendek)', () => {
   it('memilih putaran pendek melewati ±π', () => {
     const next = turnToward(3.1, -3.1, 0.5);

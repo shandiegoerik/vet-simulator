@@ -4,7 +4,7 @@ import type { SaveV1 } from '../types';
 import { PRODUCTS } from '../data/products';
 import type { Quality } from '../types';
 
-export interface Collider { minX: number; maxX: number; minZ: number; maxZ: number }
+export interface Collider { minX: number; maxX: number; minZ: number; maxZ: number; top?: number }
 export interface Interactable {
   id: string;
   kind: 'shelf' | 'counter' | 'door' | 'delivery' | 'grooming' | 'clinic' | 'cat' | 'warehouse';
@@ -35,6 +35,9 @@ export class ShopScene {
   private extraShelfGroup: THREE.Group | null = null;
   private catTail: THREE.Object3D | null = null;
   private catGroup = new THREE.Group();
+  /** Sprite melayang (label NPC + pengiriman) — disembunyikan bila berada
+   *  di belakang kamera (lihat update()). */
+  private billboards: THREE.Sprite[] = [];
   /** Karakter pemain (TPP) + sendi untuk animasi jalan. */
   readonly playerGroup = new THREE.Group();
   private playerLegL = new THREE.Group();
@@ -43,6 +46,8 @@ export class ShopScene {
   private playerArmR = new THREE.Group();
   private dirLight: THREE.DirectionalLight;
   private clock = 0;
+  private _camDir = new THREE.Vector3();
+  private _toSprite = new THREE.Vector3();
 
   constructor(canvas: HTMLCanvasElement) {
     this.renderer = new THREE.WebGLRenderer({ canvas, antialias: true, powerPreference: 'low-power' });
@@ -135,8 +140,11 @@ export class ShopScene {
     walk.position.set(0, 0.01, 6.6);
     this.scene.add(walk);
     // Jendela kiri (kaca)
+    // Kaca jendela: 3 cm di dalam permukaan dinding (bukan tepat di
+    // bidangnya) — kaca yang koplanar dengan dinding menyebabkan
+    // z-fighting berupa garis-garis berkedip saat dilihat dari sudut miring.
     const glass = new THREE.Mesh(new THREE.PlaneGeometry(2.2, 1.6), new THREE.MeshLambertMaterial({ color: 0xb5d7d6, transparent: true, opacity: 0.7 }));
-    glass.position.set(-4.0, 1.7, 1.5);
+    glass.position.set(-3.97, 1.7, 1.5);
     glass.rotation.y = Math.PI / 2;
     this.scene.add(glass);
     // Tanaman
@@ -183,8 +191,10 @@ export class ShopScene {
     const top = new THREE.Mesh(new THREE.BoxGeometry(2.5, 0.08, 0.65), frame);
     top.position.y = 1.94;
     g.add(top);
-    // Label rak
-    const label = this.textSprite(`RAK ${id}`, '#ffffff', '#678e77', 220, 64);
+    // Label rak sebagai bidang datar di depan rak (bukan sprite): sprite
+    // yang posisinya sempat di belakang kamera meledak menutupi layar
+    // (bug papan PAW & CARE) — bidang datar tidak punya masalah itu.
+    const label = this.textPlane(`RAK ${id}`, '#ffffff', '#678e77', 220, 64);
     label.position.set(0, 2.15, 0.3);
     label.scale.set(1.6, 0.46, 1);
     g.add(label);
@@ -194,12 +204,13 @@ export class ShopScene {
     const stock = new THREE.Group();
     g.add(stock);
     this.shelfGroups.set(id, stock);
-    // Collider + interactable
+    // Collider + interactable (`top` = tinggi halangan untuk kamera:
+    // kamera boleh lewat di atas rak, tapi tidak menembus badannya)
     const along = Math.abs(Math.sin(rotY)) > 0.5 ? 'x' : 'z';
     if (along === 'x') {
-      this.colliders.push({ minX: x - 0.4, maxX: x + 0.4, minZ: z - 1.3, maxZ: z + 1.3 });
+      this.colliders.push({ minX: x - 0.4, maxX: x + 0.4, minZ: z - 1.3, maxZ: z + 1.3, top: 2.0 });
     } else {
-      this.colliders.push({ minX: x - 1.3, maxX: x + 1.3, minZ: z - 0.4, maxZ: z + 0.4 });
+      this.colliders.push({ minX: x - 1.3, maxX: x + 1.3, minZ: z - 0.4, maxZ: z + 0.4, top: 2.0 });
     }
     const shelfLetter = id as 'A' | 'B' | 'C' | 'X';
     this.interactables.push({
@@ -224,7 +235,7 @@ export class ShopScene {
     const body = new THREE.Mesh(new THREE.BoxGeometry(2.3, 1.0, 0.9), new THREE.MeshLambertMaterial({ color: SAGE }));
     body.position.y = 0.5;
     g.add(body);
-    const label = this.textSprite('KASIR', '#f5f1df', '#789a82', 220, 64);
+    const label = this.textPlane('KASIR', '#f5f1df', '#789a82', 220, 64);
     label.position.set(0, 0.55, 0.48);
     label.scale.set(1.2, 0.35, 1);
     g.add(label);
@@ -241,7 +252,7 @@ export class ShopScene {
     g.position.set(2.6, 0, 2.4);
     g.rotation.y = -0.35;
     this.scene.add(g);
-    this.colliders.push({ minX: 1.5, maxX: 3.7, minZ: 1.7, maxZ: 3.1 });
+    this.colliders.push({ minX: 1.5, maxX: 3.7, minZ: 1.7, maxZ: 3.1, top: 1.1 });
     this.interactables.push({
       id: 'counter', kind: 'counter', x: 2.2, z: 2.0,
       label: (s) => (s.activeOrderId ? 'Kasir · selesaikan pesanan' : 'Kasir · belum ada pesanan'),
@@ -288,7 +299,7 @@ export class ShopScene {
     g.position.set(x, 0, z);
     g.rotation.y = rotY;
     this.scene.add(g);
-    this.colliders.push({ minX: x - 0.15, maxX: x + 0.15, minZ: z - 0.7, maxZ: z + 0.7 });
+    this.colliders.push({ minX: x - 0.15, maxX: x + 0.15, minZ: z - 0.7, maxZ: z + 0.7, top: 2.3 });
     this.interactables.push({
       id: kind, kind, x: x - 0.5, z,
       label: () => `${title} · terkunci — ${sub}`,
@@ -309,7 +320,7 @@ export class ShopScene {
     g.add(b1, b2, b3);
     g.position.set(-3.5, 0, -4.5);
     this.scene.add(g);
-    this.colliders.push({ minX: -4, maxX: -2.9, minZ: -5, maxZ: -3.9 });
+    this.colliders.push({ minX: -4, maxX: -2.9, minZ: -5, maxZ: -3.9, top: 1.6 });
     this.interactables.push({
       id: 'warehouse', kind: 'warehouse', x: -3.2, z: -4.2,
       label: (s) => {
@@ -350,12 +361,14 @@ export class ShopScene {
   }
 
   private buildSigns(): void {
-    // Papan PAW & CARE di dinding belakang
-    const sign = this.textSprite('PAW & CARE', '#fffdf0', '#759c85', 512, 128);
-    sign.position.set(0, 2.6, -4.95);
+    // Papan PAW & CARE sebagai bidang datar menempel di dinding belakang
+    // (bukan sprite): sprite yang berada di belakang kamera meledak jadi
+    // bidang hijau raksasa menutupi layar saat kamera mendekati dinding
+    // belakang — itulah glitch "pas liat tembok" yang dilaporkan.
+    const sign = this.textPlane('PAW & CARE', '#fffdf0', '#759c85', 512, 128);
+    sign.position.set(0, 2.6, -4.98);
     sign.scale.set(2.6, 0.65, 1);
     this.scene.add(sign);
-    // Tanda "BUKA/TUTUP" di pintu — diganti via update()
   }
 
   // ── Karakter pemain (TPP): primitif asli, apron sage, tinggi ±1,7 m ────
@@ -463,37 +476,50 @@ export class ShopScene {
   }
 
   // ── Update dari state ───────────────────────────────────────────────────
+  // Geometri + material produk dipakai ulang (dulu dibuat baru SETIAP FRAME
+  // di update() — alokasi per frame = GC stutter / render tidak mulus).
+  private static readonly productBoxGeo = new THREE.BoxGeometry(0.22, 0.3, 0.16);
+  private static readonly productCanGeo = new THREE.CylinderGeometry(0.09, 0.09, 0.18, 10);
+  private static readonly productMats = new Map<number, THREE.MeshLambertMaterial>();
+
   update(state: SaveV1, dt: number): void {
     this.clock += dt;
-    // Produk di rak: kotak kecil per SKU (maks 12/SKU, 2 SKU per rak)
-    const boxGeo = new THREE.BoxGeometry(0.22, 0.3, 0.16);
-    const canGeo = new THREE.CylinderGeometry(0.09, 0.09, 0.18, 10);
+    // Produk di rak: kotak kecil per SKU (maks 12/SKU, 2 SKU per rak).
+    // Papan rak di y 0,55/1,15/1,75 (tebal 0,06) → permukaan atas 0,58/1,18/1,78;
+    // produk DUDUK di atas papan (dulu y 0,78 + baris*0,6 → melayang 5–11 cm).
+    const plankTops = [0.58, 1.18, 1.78];
     for (const [shelfId, group] of this.shelfGroups) {
       const skus = PRODUCTS.filter((p) => p.shelf === shelfId || (shelfId === 'X' && p.level === 2));
-      const target = new Map<string, number>();
-      for (const p of skus) target.set(p.sku, state.inventory.shelf[p.sku] ?? 0);
-      // Rebuild hanya bila berubah (bandingkan lewat userData)
-      const key = JSON.stringify([...target.entries()]);
-      if ((group.userData as { key?: string }).key === key) continue;
-      (group.userData as { key?: string }).key = key;
+      const counts = skus.map((p) => Math.min(state.inventory.shelf[p.sku] ?? 0, 12));
+      // Rebuild hanya bila jumlah berubah (bandingkan angka, tanpa
+      // JSON.stringify + Map baru tiap frame).
+      const prev = (group.userData as { counts?: number[] }).counts;
+      if (prev && prev.length === counts.length && prev.every((n, i) => n === counts[i])) continue;
+      (group.userData as { counts?: number[] }).counts = counts;
       while (group.children.length) {
         const child = group.children.pop()!;
         group.remove(child);
       }
-      let slot = 0;
-      for (const p of skus) {
-        const n = target.get(p.sku) ?? 0;
-        const mat = new THREE.MeshLambertMaterial({ color: p.color });
-        const show = Math.min(n, 12);
-        for (let i = 0; i < show; i++) {
-          const mesh = new THREE.Mesh(i % 3 === 0 ? canGeo : boxGeo, mat);
-          const row = Math.floor(i / 6);
-          const col = i % 6;
-          mesh.position.set(-0.85 + col * 0.36, 0.78 + row * 0.6, 0.32);
+      // Slot unik per barang (6 kolom × 3 papan = 18 slot): dulu kedua SKU
+      // di satu rak digambar di posisi yang PERSIS SAMA → permukaan
+      // koplanar yang berkedip (z-fighting) saat kamera bergerak.
+      const slotX = [-0.85, -0.49, -0.13, 0.23, 0.59, 0.95];
+      let g = 0;
+      for (let si = 0; si < skus.length && g < 18; si++) {
+        const p = skus[si];
+        let mat = ShopScene.productMats.get(p.color);
+        if (!mat) {
+          mat = new THREE.MeshLambertMaterial({ color: p.color });
+          ShopScene.productMats.set(p.color, mat);
+        }
+        for (let i = 0; i < counts[si] && g < 18; i++, g++) {
+          const isCan = g % 3 === 0;
+          const mesh = new THREE.Mesh(isCan ? ShopScene.productCanGeo : ShopScene.productBoxGeo, mat);
+          const row = Math.floor(g / 6);
+          const col = g % 6;
+          mesh.position.set(slotX[col], plankTops[row] + (isCan ? 0.09 : 0.15), 0.32);
           group.add(mesh);
         }
-        slot++;
-        void slot;
       }
     }
     // Rak tambahan terlihat bila upgrade dibeli
@@ -510,9 +536,13 @@ export class ShopScene {
       const label = this.textSprite('📦 PENGIRIMAN', '#213b34', '#f5f1e6', 320, 72);
       label.position.set(0, 0.85, 0);
       label.scale.set(1.1, 0.25, 1);
+      this.billboards.push(label);
       this.deliveryGroup.add(box, tape, label);
       this.deliveryGroup.position.set(1.6, 0, 6.4);
     } else if (!ready && this.deliveryGroup.children.length > 0) {
+      for (const child of [...this.deliveryGroup.children]) {
+        if (child.type === 'Sprite') this.billboards = this.billboards.filter((b) => b !== child);
+      }
       while (this.deliveryGroup.children.length) this.deliveryGroup.remove(this.deliveryGroup.children[0]);
     }
     // Interactable pengiriman dinamis
@@ -546,7 +576,18 @@ export class ShopScene {
       if (!seen.has(id)) {
         this.npcGroup.remove(g);
         this.npcMeshes.delete(id);
+        const label = (g.userData as { label?: THREE.Sprite }).label;
+        if (label) this.billboards = this.billboards.filter((b) => b !== label);
       }
+    }
+    // Sprite di belakang kamera disembunyikan: sprite three.js yang
+    // posisinya di belakang near plane bisa meledak menutupi layar
+    // (bug papan PAW & CARE). Label melayang hanya butuh billboard saat
+    // terlihat dari depan.
+    this.camera.getWorldDirection(this._camDir);
+    for (const s of this.billboards) {
+      s.getWorldPosition(this._toSprite).sub(this.camera.position);
+      s.visible = this._toSprite.dot(this._camDir) > 0.05;
     }
     // Ekor kucing bergoyang
     if (this.catTail) this.catTail.rotation.z = 0.9 + Math.sin(this.clock * 1.5) * 0.25;
@@ -575,7 +616,22 @@ export class ShopScene {
     label.position.set(0, 1.85, 0);
     label.scale.set(1.3, 0.3, 1);
     g.add(body, head, hair, legL, legR, armL, armR, label);
+    g.userData.label = label;
+    this.billboards.push(label);
     return g;
+  }
+
+  /** Batas & halangan khusus kamera: ruangan + trotoar luar (pemain bisa
+   *  keluar mengambil pengiriman) — dinding depan jadi halangan supaya
+   *  kamera tidak menembus tembok saat pemain di luar. */
+  readonly cameraBounds = { minX: -4, maxX: 4, minZ: -5, maxZ: 8 };
+  get cameraBoxes(): { minX: number; maxX: number; minZ: number; maxZ: number; top?: number }[] {
+    return [
+      ...this.colliders,
+      // Dinding depan kiri/kanan pintu (celah pintu x -0,8..0,8 tetap terbuka)
+      { minX: -4, maxX: -0.8, minZ: 5.0, maxZ: 5.2, top: 3.2 },
+      { minX: 0.8, maxX: 4, minZ: 5.0, maxZ: 5.2, top: 3.2 },
+    ];
   }
 
   /** Raycast klik/ketuk pada pelanggan 3D → id pelanggan atau null. */

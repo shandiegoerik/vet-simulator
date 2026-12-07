@@ -1,7 +1,8 @@
 // ── Vet Simulator — titik masuk: wiring Game + Scene + Input + UI ─────────
 import './styles/game.css';
+import * as THREE from 'three';
 import { Game, newGameState } from './core/Game';
-import { ShopScene, SHOP } from './world/Scene';
+import { ShopScene } from './world/Scene';
 import { Player } from './world/Player';
 import { clampCameraPosition, clampPitch, desiredCameraPosition, CAM_TARGET_HEIGHT } from './world/ThirdPersonCamera';
 import { InputManager } from './input/InputManager';
@@ -125,6 +126,7 @@ function syncPlayerFromSave(): void {
   player.yaw = game.state.player.yaw;
   // Save lama menyimpan pitch kamera lama (±1,4) — jepit ke rentang orbit TPP.
   player.pitch = clampPitch(game.state.player.pitch);
+  camSnap = true; // pemain "teleport" → kamera ikut langsung, tanpa lerp jauh
 }
 
 // ── UI ─────────────────────────────────────────────────────────────────────
@@ -405,6 +407,15 @@ window.addEventListener('beforeunload', () => {
 });
 
 let lastT = performance.now();
+// Kamera: posisi aktual dihaluskan menuju posisi hitungan (damping tak
+// bergantung frame rate) supaya tidak lompat saat boom kamera dijepit
+// dinding/rak berubah — lompatan itu yang terasa "ngeglitch". Snap bila
+// lompatannya besar (teleport: new game / load save).
+const smoothedCam = new THREE.Vector3(0, 2.5, 5);
+const _camVec = new THREE.Vector3();
+let camSnap = true;
+// Set tombol dipakai ulang tiap frame (dulu `new Set([...])` tiap frame).
+const playerKeys = new Set<string>();
 function frame(now: number): void {
   requestAnimationFrame(frame);
   const dt = Math.min((now - lastT) / 1000, 0.25);
@@ -413,7 +424,10 @@ function frame(now: number): void {
 
   const simActive = context === 'gameplay' && !document.hidden && !portraitPaused;
   if (simActive) {
-    player.keys = new Set([...keyboardKeys, ...joyKeys]);
+    playerKeys.clear();
+    for (const k of keyboardKeys) playerKeys.add(k);
+    for (const k of joyKeys) playerKeys.add(k);
+    player.keys = playerKeys;
     player.move(dt, scene.colliders);
     game.tick(dt, true);
     game.state.player.x = player.x;
@@ -424,10 +438,20 @@ function frame(now: number): void {
 
   // Kamera third-person: orbit di belakang + di atas karakter, dijepit
   // agar tidak menembus dinding/rak. Karakter selalu terlihat.
+  // Batas kamera mencakup trotoar luar + dinding depan sebagai halangan
+  // (kamera tidak boleh menembus tembok saat pemain mengambil pengiriman).
   const camTarget = { x: player.x, y: CAM_TARGET_HEIGHT, z: player.z };
   const desired = desiredCameraPosition(camTarget, player.yaw, player.pitch);
-  const camPos = clampCameraPosition(desired, camTarget, scene.colliders, SHOP);
-  scene.camera.position.set(camPos.x, camPos.y, camPos.z);
+  const camPos = clampCameraPosition(desired, camTarget, scene.cameraBoxes, scene.cameraBounds);
+  _camVec.set(camPos.x, camPos.y, camPos.z);
+  if (camSnap || smoothedCam.distanceTo(_camVec) > 3) {
+    smoothedCam.copy(_camVec);
+    camSnap = false;
+  } else {
+    // 1 - exp(-dt*k): laju yang sama di 30 maupun 120 fps.
+    smoothedCam.lerp(_camVec, 1 - Math.exp(-dt * 12));
+  }
+  scene.camera.position.copy(smoothedCam);
   scene.camera.lookAt(camTarget.x, camTarget.y, camTarget.z);
   scene.updatePlayer(player.x, player.z, player.facing, player.moving, player.walkPhase, game.state.settings.reducedMotion);
 
