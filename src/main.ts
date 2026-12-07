@@ -9,6 +9,8 @@ import { HUD } from './ui/HUD';
 import { Menus } from './ui/Menus';
 import { readSave, writeSave, parseSaveJson, SAVE_KEY } from './systems/Save';
 import { fmtRp } from './data/customers';
+import { isPortraitViewport, tryLockLandscape } from './systems/Orientation';
+import { DEFAULT_LAYOUT, sanitizeLayout } from './systems/Layout';
 
 const canvas = document.getElementById('game-canvas') as HTMLCanvasElement;
 const hudEl = document.getElementById('hud')!;
@@ -39,6 +41,28 @@ const keyboardKeys = new Set<string>();
 let context: 'title' | 'gameplay' | 'modal' | 'paused' = 'title';
 let lastPhase = game.state.phase;
 let levelUpQueued: number | null = null;
+
+// ── Landscape-only ─────────────────────────────────────────────────────────
+// Potret = overlay + sim dijeda (jalur jeda yang sama seperti Esc, jadi
+// waktu/kesabaran/pengiriman membeku). Kembali landscape = lanjut otomatis
+// bila jedanya memang karena potret (bukan karena jeda manual).
+let portraitPaused = false;
+// ── Ubah layout tombol ─────────────────────────────────────────────────────
+let editingLayout = false;
+let layoutReturn: 'title' | 'gameplay' = 'gameplay';
+
+function checkOrientation(): void {
+  const portrait = isPortraitViewport(window.innerWidth, window.innerHeight);
+  hud.setRotateOverlayVisible(portrait && context !== 'title');
+  if (portrait && context === 'gameplay' && !portraitPaused && !hud.layoutEditing) {
+    portraitPaused = true;
+    game.paused = true;
+    input.releasePointer();
+  } else if (!portrait && portraitPaused) {
+    portraitPaused = false;
+    if (context === 'gameplay') game.paused = false;
+  }
+}
 
 // ── Save ───────────────────────────────────────────────────────────────────
 // Jangan tulis save saat pengguna belum pernah bermain (mis. baru buka judul
@@ -88,6 +112,7 @@ async function importSave(file: File): Promise<void> {
   game.load(parsed.save);
   hasStarted = true;
   syncPlayerFromSave();
+  hud.applyLayout(game.state.settings.layout);
   lastKnownRevision = game.state.revision;
   persist('import');
   hud.toast('Save berhasil diimpor.', 'good');
@@ -111,6 +136,7 @@ const menus = new Menus(game, {
     game.paused = true;
   },
   onModalClose: () => {
+    if (editingLayout) return; // mode ubah layout mengatur konteks sendiri
     if (context === 'title') {
       // Judul tidak boleh ditutup tanpa game aktif: menutupnya akan
       // meninggalkan scene 3D tanpa HUD dan tanpa jalan kembali.
@@ -130,6 +156,7 @@ const menus = new Menus(game, {
     hasStarted = true;
     lastPhase = game.state.phase;
     syncPlayerFromSave();
+    hud.applyLayout(game.state.settings.layout);
     persist('new-game');
     startGameplay();
   },
@@ -149,6 +176,36 @@ const menus = new Menus(game, {
   onExportSave: exportSave,
   onImportSave: (f) => { void importSave(f); },
   onQualityChange: (q) => scene.setQuality(q),
+  onEditLayout: (fromTitle) => {
+    // Tutup modal pengaturan dulu (onModalClose dilewati karena flag),
+    // lalu masuk mode edit: HUD tampil, sim dijeda, input gameplay mati.
+    layoutReturn = fromTitle ? 'title' : 'gameplay';
+    editingLayout = true;
+    menus.close();
+    context = 'modal';
+    input.context = 'modal';
+    game.paused = true;
+    input.releasePointer();
+    hudEl.style.display = 'flex';
+    hud.startLayoutEdit(game.state.settings.layout, {
+      onSave: (layout) => {
+        game.state.settings.layout = sanitizeLayout(layout);
+        hud.applyLayout(game.state.settings.layout);
+        persist('layout'); // simpan langsung ke localStorage
+        endLayoutEdit();
+      },
+      onCancel: () => {
+        hud.applyLayout(game.state.settings.layout);
+        endLayoutEdit();
+      },
+    });
+  },
+  onLayoutReset: () => {
+    game.state.settings.layout = { ...DEFAULT_LAYOUT };
+    hud.applyLayout(game.state.settings.layout);
+    persist('layout');
+    hud.toast('Layout tombol kembali ke default.', 'good');
+  },
 });
 menus.bindCommon();
 
@@ -185,9 +242,12 @@ const input = new InputManager(canvas, {
       if (!res.ok) hud.toast(res.error, 'bad');
     }
   },
-  onLook: (dx, dy) => player.look(dx, dy, game.state.settings.sensitivity),
+  onLook: (dx, dy) => {
+    if (portraitPaused) return;
+    player.look(dx, dy, game.state.settings.sensitivity);
+  },
   onWorldClick: (x, y) => {
-    if (context !== 'gameplay') return;
+    if (context !== 'gameplay' || portraitPaused) return;
     const custId = scene.pickCustomerAt(x, y, canvas);
     if (!custId) return;
     const cust = game.state.customers.find((c) => c.id === custId);
@@ -239,12 +299,30 @@ function startGameplay(): void {
   lastPhase = game.state.phase;
   game.paused = false;
   scene.setQuality(game.state.settings.quality);
+  // Minta kunci landscape (best-effort, tidak melempar bila ditolak).
+  tryLockLandscape();
   resize();
+}
+
+function endLayoutEdit(): void {
+  editingLayout = false;
+  if (layoutReturn === 'title') {
+    context = 'title';
+    input.context = 'title';
+    game.paused = true;
+    hudEl.style.display = 'none';
+    const s = readSave(localStorage);
+    menus.showTitle(s.ok, s.ok ? `Hari ${s.save.day} · ${fmtRp(s.save.cash)}` : '');
+  } else {
+    context = 'gameplay';
+    input.context = 'gameplay';
+    game.paused = false;
+  }
 }
 
 // ── Interaksi ──────────────────────────────────────────────────────────────
 function doInteract(): void {
-  if (context !== 'gameplay') return;
+  if (context !== 'gameplay' || portraitPaused) return;
   const it = player.nearestInteractable(scene.interactables);
   if (!it) return;
   switch (it.kind) {
@@ -308,8 +386,10 @@ function resize(): void {
   const w = window.innerWidth;
   const h = window.innerHeight;
   scene.resize(w, h);
+  checkOrientation();
 }
 window.addEventListener('resize', resize);
+window.addEventListener('orientationchange', () => checkOrientation());
 resize();
 
 // Esc menutup modal (bukan hanya jeda)
@@ -329,8 +409,9 @@ function frame(now: number): void {
   requestAnimationFrame(frame);
   const dt = Math.min((now - lastT) / 1000, 0.25);
   lastT = now;
+  checkOrientation();
 
-  const simActive = context === 'gameplay' && !document.hidden;
+  const simActive = context === 'gameplay' && !document.hidden && !portraitPaused;
   if (simActive) {
     player.keys = new Set([...keyboardKeys, ...joyKeys]);
     player.move(dt, scene.colliders);

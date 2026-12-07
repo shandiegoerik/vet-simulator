@@ -28,6 +28,8 @@ Node ≥ 20 (dikembangkan dengan Node 24.22.1). `package-lock.json` ikut di-comm
   **Mouse / drag** putar kamera (klik canvas untuk pointer lock) · **E** interaksi
 - **1–4** pilih slot tangan · **Q** kembalikan barang · **H** HP · **Tab** buku kas · **Esc** jeda
 - Mobile landscape: joystick kiri jalan (relatif kamera), drag kanan untuk memutar kamera, tombol **E**.
+- **Landscape saja:** game dirancang untuk layar lebar. Di layar potret (HP tegak) muncul overlay "Putar HP ke landscape" dan simulasi dijeda sampai kembali landscape.
+- **Layout tombol:** Pengaturan → Layout Tombol → **Ubah Layout** — seret joystick, tombol E / HP / Kasir, hotbar, kartu pesanan & tombol pengaturan ke posisi baru, lalu **Simpan** (tersimpan di save). Preset **Default** dan **Kidal** (joystick + interaksi di kanan, HP/Kasir di kiri), **Batal** membuang perubahan, **Reset Default** mengembalikan posisi awal.
 - **Melayani pelanggan (gampang):** buka toko (pintu / HP) → pelanggan datang & memesan → klik pelanggan di toko / tombol **Layani** di kartu pesanan → klik barang di katalog (atau seret ke keranjang) → begitu keranjang cocok persis dengan pesanan, **otomatis terbayar** (+Rp & +8 XP, tanpa tombol bayar). Stok diambil dari rak dulu, lalu gudang otomatis. Barang kelebihan bisa dikeluarkan 1 klik.
 - Jalur lama tetap ada (opsional): ambil barang dari rak (E) → letakkan di kasir (E di kasir) → juga otomatis terbayar saat cocok; tombol "Masukkan semua dari tangan" di panel layani memindahkan barang tangan sekaligus.
 - Tutup toko → laporan → hari berikutnya. Pesan stok lewat HP → Supplier; ambil kotak pengiriman di depan toko.

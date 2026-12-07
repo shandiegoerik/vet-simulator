@@ -80,6 +80,11 @@ export function validateSave(data: unknown): { ok: true; save: SaveV1 } | { ok: 
   const s = d.settings as Record<string, unknown>;
   if (!['low', 'medium', 'high'].includes(s.quality as string))
     return { ok: false, error: 'Kualitas tidak valid' };
+  // Layout tombol: opsional (save lama tidak punya). Bila ada harus objek;
+  // nilai per-kontrol dibersihkan (clamp/buang id asing) saat load, bukan
+  // di sini — supaya save dengan layout rusak tetap bisa dibuka.
+  if (s.layout !== undefined && (typeof s.layout !== 'object' || s.layout === null || Array.isArray(s.layout)))
+    return { ok: false, error: 'Layout tombol tidak valid' };
   return { ok: true, save: data as SaveV1 };
 }
 

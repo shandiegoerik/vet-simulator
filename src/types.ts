@@ -71,11 +71,15 @@ export interface MissionDef {
   kind: 'sales' | 'restocks' | 'repeat';
 }
 
+import type { LayoutMap } from './systems/Layout';
+
 export interface Settings {
   quality: Quality;
   volume: number; // 0..100
   sensitivity: number; // 0.5..2
   reducedMotion: boolean;
+  /** Posisi tombol kustom (% viewport). Tidak ada = posisi CSS bawaan. */
+  layout?: LayoutMap;
 }
 
 export interface SaveV1 {

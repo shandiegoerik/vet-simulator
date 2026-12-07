@@ -33,6 +33,10 @@ button.active { background: #d6e6d7; }
 .hud-mid .panel { pointer-events: auto; }
 .mission { width: 190px; }
 .order { width: 230px; }
+/* Kartu pesanan: anak langsung #hud supaya posisinya bisa diatur dalam %
+   viewport oleh layout tombol (bukan relatif ke .hud-mid). */
+#order-card { position: absolute; right: 14px; top: 92px; }
+#order-card-ghost { position: absolute; border-style: dashed; opacity: .85; pointer-events: auto; }
 .panel h3 { margin: 3px 0 8px; font-size: 15px; }
 .itemline { display: flex; justify-content: space-between; gap: 10px; padding: 6px 0; border-bottom: 1px solid #d8e0d5; font-size: 12px; }
 .patience { height: 7px; background: #e8d9b3; border-radius: 8px; overflow: hidden; margin-top: 8px; }
@@ -66,6 +70,16 @@ button.active { background: #d6e6d7; }
 #joystick-knob { position: absolute; left: 50%; top: 50%; width: 46px; height: 46px; margin: -23px 0 0 -23px; background: #fff9; border-radius: 50%; }
 #btn-touch-interact { position: absolute; right: 18px; bottom: 96px; width: 64px; height: 64px; border-radius: 50%; background: var(--ink); color: #fff; font-size: 24px; font-weight: 800; pointer-events: auto; }
 #rotate-overlay { position: absolute; inset: 0; background: #142d27e6; color: #fff; display: none; align-items: center; justify-content: center; z-index: 20; font-size: 18px; text-align: center; padding: 20px; }
+#rotate-overlay .rotate-icon { font-size: 56px; display: block; margin-bottom: 12px; }
+
+/* ── Ubah layout tombol ── */
+#layout-toolbar { position: absolute; left: 50%; top: 10px; transform: translateX(-50%); z-index: 30; display: none; align-items: center; gap: 6px; flex-wrap: wrap; justify-content: center; background: #213b34f2; color: #fff; border-radius: 14px; padding: 8px 10px; max-width: 96%; pointer-events: auto; font-size: 12px; }
+#layout-toolbar span { margin-right: 4px; }
+#layout-toolbar button { min-height: 40px; padding: 6px 10px; font-size: 12px; background: #f5f1e6; color: var(--ink); }
+#layout-toolbar button.primary { background: var(--ink); color: #fff; }
+#hud.layout-edit #touch-ui { display: block !important; }
+#hud.layout-edit .draggable { outline: 3px dashed var(--gold); outline-offset: 3px; cursor: grab; }
+#hud.layout-edit .draggable:active { cursor: grabbing; }
 
 /* ── Overlay / modal ── */
 #overlay { position: absolute; inset: 0; background: #142d276c; display: none; align-items: center; justify-content: center; padding: 12px; z-index: 10; backdrop-filter: blur(3px); }
@@ -116,6 +130,8 @@ label { display: block; margin: 8px 0; font-size: 13px; }
   .xp { width: 64px; }
   .mission { width: 130px; }
   .order { width: 160px; }
+  #order-card { right: 9px; top: 66px; }
+  #layout-toolbar { top: 6px; font-size: 11px; }
   .panel h3 { font-size: 12px; margin: 2px 0 4px; }
   .itemline { font-size: 10px; padding: 4px 0; }
   .slots { bottom: 9px; }

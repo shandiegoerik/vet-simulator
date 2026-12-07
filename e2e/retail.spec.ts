@@ -99,10 +99,11 @@ test('alur retail baru: buka toko → pelanggan → Layani → klik katalog → 
       await page.locator(`[data-serve-add="${sku}"]`).first().click();
     }
   }
-  // Penjualan selesai otomatis: modal tertutup, kas bertambah, +8 XP
+  // Penjualan selesai otomatis: modal tertutup, kas bertambah, +8 XP.
+  // (Pakai expect() yang me-retry: HUD di-render di frame berikutnya,
+  //  textContent() sekali baca bisa dapat nilai sebelum frame itu.)
   await expect(page.locator('#modal')).not.toBeVisible();
-  const cash = await page.locator('#hud-cash').textContent();
-  expect(cash).not.toBe('Rp 1.000.000');
+  await expect(page.locator('#hud-cash')).not.toContainText('Rp 1.000.000');
   await expect(page.locator('#hud-xp')).toContainText('8 / 120 XP');
   await expect(page.locator('#order-card')).toBeHidden();
 });
@@ -242,6 +243,20 @@ test('tpp: kamera di belakang karakter dan karakter terlihat', async ({ page }) 
   expect(cam.camY).toBeGreaterThan(1.5); // kamera di atas karakter
   expect(cam.charX).toBeCloseTo(cam.playerX);
   expect(cam.charZ).toBeCloseTo(cam.playerZ);
+});
+
+test('jendela sempit (potret) juga dapat overlay landscape', async ({ page }) => {
+  await page.setViewportSize({ width: 500, height: 800 });
+  await page.click('#btn-newgame');
+  await page.click('#btn-confirm-new');
+  await expect(page.locator('#rotate-overlay')).toBeVisible();
+  const paused = await page.evaluate(() => {
+    const v = (window as unknown as { __vet: { game: { paused: boolean } } }).__vet;
+    return v.game.paused;
+  });
+  expect(paused).toBe(true);
+  await page.setViewportSize({ width: 1280, height: 720 });
+  await expect(page.locator('#rotate-overlay')).toBeHidden();
 });
 
 test('tidak ada error konsol & tidak ada request eksternal', async ({ page }) => {

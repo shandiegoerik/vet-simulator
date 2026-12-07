@@ -16,6 +16,7 @@ import {
   addStock, carryRoom, removeStock, shelfRoom, stockTotal, transfer, warehouseRoom,
 } from '../systems/Inventory';
 import { SCHEMA_VERSION } from '../systems/Save';
+import { sanitizeLayout } from '../systems/Layout';
 
 export const OPEN_MINUTE = 480; // 08:00
 export const CLOSE_MINUTE = 1080; // 18:00
@@ -777,6 +778,9 @@ export class Game {
   }
   load(save: SaveV1): void {
     this.state = JSON.parse(JSON.stringify(save)) as SaveV1;
+    // Layout tombol dari save lama/impor: bersihkan (clamp 2–98%, buang id
+    // asing). Save tanpa layout tetap memakai posisi CSS bawaan.
+    this.state.settings.layout = sanitizeLayout(this.state.settings.layout);
     this.rng = new Rng(this.state.rngState);
     this.spawnTimer = this.rng.int(SPAWN_MIN_SEC, SPAWN_MAX_SEC);
     this.changed();

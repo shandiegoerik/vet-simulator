@@ -16,6 +16,8 @@ export interface MenuCallbacks {
   onExportSave: () => void;
   onImportSave: (file: File) => void;
   onQualityChange: (q: 'low' | 'medium' | 'high') => void;
+  onEditLayout: (fromTitle: boolean) => void;
+  onLayoutReset: () => void;
 }
 
 type PhoneTab = 'home' | 'supplier' | 'price' | 'upgrade' | 'ledger' | 'mission';
@@ -458,6 +460,12 @@ export class Menus {
       <label>Volume <input type="range" id="set-volume" min="0" max="100" value="${s.volume}" style="width:100%"></label>
       <label>Sensitivitas mouse <input type="range" id="set-sens" min="50" max="200" value="${Math.round(s.sensitivity * 100)}" style="width:100%"></label>
       <label style="display:flex;gap:8px;align-items:center;margin:8px 0"><input type="checkbox" id="set-motion" ${s.reducedMotion ? 'checked' : ''}> Kurangi gerakan (reduced motion)</label>
+      <div class="tiny">Layout tombol</div>
+      <p class="note">Pindah joystick, tombol E / HP / Kasir, hotbar, kartu pesanan &amp; tombol pengaturan. Posisi tersimpan di save dan berlaku di semua layar.</p>
+      <div class="rows">
+        <button data-action="edit-layout">✥ Ubah Layout Tombol</button>
+        <button data-action="reset-layout">↺ Reset ke Default</button>
+      </div>
       <div class="tiny">Save</div>
       <div class="rows">
         <button data-action="export-save">⬇ Ekspor Save (JSON)</button>
@@ -484,6 +492,11 @@ export class Menus {
       this.game.state.settings.reducedMotion = (e.target as HTMLInputElement).checked;
     });
     this.modal.querySelector('[data-action="export-save"]')?.addEventListener('click', () => this.cb.onExportSave());
+    this.modal.querySelector('[data-action="edit-layout"]')?.addEventListener('click', () => this.cb.onEditLayout(fromTitle));
+    this.modal.querySelector('[data-action="reset-layout"]')?.addEventListener('click', () => {
+      this.cb.onLayoutReset();
+      this.showSettings(fromTitle);
+    });
     this.modal.querySelector('[data-action="import-save"]')?.addEventListener('click', () => {
       (document.getElementById('import-file') as HTMLInputElement).click();
     });

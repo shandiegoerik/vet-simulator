@@ -4,6 +4,10 @@ import { fmtRp, fmtClock, dayName } from '../data/customers';
 import { PRODUCT_MAP } from '../data/products';
 import { missionsForDay } from '../data/customers';
 import { levelProgress } from '../core/Game';
+import {
+  DEFAULT_LAYOUT, LAYOUT_PRESETS, resolveLayout, sanitizeLayout,
+} from '../systems/Layout';
+import type { ControlId, ControlPos, LayoutMap } from '../systems/Layout';
 
 export interface HudCallbacks {
   onOpenPhone: () => void;
@@ -22,6 +26,169 @@ export class HUD {
   selectedSlot = 1;
   private toastTimer: number | null = null;
   private lastOrderSig = '';
+  // ── Layout tombol ──
+  layoutEditing = false;
+  private layoutDraft: Record<ControlId, ControlPos> = { ...DEFAULT_LAYOUT };
+  private layoutSaved: LayoutMap = {};
+  private layoutDrag: { id: ControlId; pointerId: number; startX: number; startY: number; origX: number; origY: number; moved: boolean } | null = null;
+  private layoutCallbacks: { onSave: (layout: LayoutMap) => void; onCancel: () => void } | null = null;
+
+  /** Elemen HUD per id kontrol (ghost kartu pesanan ikut orderCard). */
+  private layoutElements(): Array<{ id: ControlId; el: HTMLElement }> {
+    const q = (id: string) => document.getElementById(id);
+    const out: Array<{ id: ControlId; el: HTMLElement }> = [];
+    const map: Array<[ControlId, string]> = [
+      ['joystick', 'joystick'],
+      ['interact', 'btn-touch-interact'],
+      ['phone', 'btn-phone'],
+      ['kasir', 'btn-checkout'],
+      ['hotbar', 'hotbar'],
+      ['settings', 'btn-settings'],
+      ['orderCard', 'order-card'],
+    ];
+    for (const [id, domId] of map) {
+      const el = q(domId);
+      if (el) out.push({ id, el });
+    }
+    const ghost = q('order-card-ghost');
+    if (ghost) out.push({ id: 'orderCard', el: ghost });
+    return out;
+  }
+
+  /**
+   * Terapkan layout tersimpan: setiap kontrol dipindah ke posisi % viewport
+   * (pusat elemen). Tanpa entri tersimpan, posisi CSS bawaan dipakai.
+   */
+  applyLayout(saved: LayoutMap | undefined): void {
+    this.layoutSaved = sanitizeLayout(saved);
+    for (const { id, el } of this.layoutElements()) {
+      const pos = this.layoutSaved[id];
+      if (!pos) {
+        // Kembali ke posisi CSS bawaan.
+        el.style.removeProperty('left');
+        el.style.removeProperty('top');
+        el.style.removeProperty('right');
+        el.style.removeProperty('bottom');
+        el.style.removeProperty('transform');
+        el.style.removeProperty('margin');
+        continue;
+      }
+      el.style.position = 'absolute';
+      el.style.left = `${pos.x}%`;
+      el.style.top = `${pos.y}%`;
+      el.style.right = 'auto';
+      el.style.bottom = 'auto';
+      el.style.transform = 'translate(-50%, -50%)';
+      el.style.margin = '0';
+    }
+  }
+
+  /** Mulai mode ubah layout: game dijeda oleh main; di sini tampilkan toolbar. */
+  startLayoutEdit(saved: LayoutMap | undefined, cb: { onSave: (layout: LayoutMap) => void; onCancel: () => void }): void {
+    this.layoutCallbacks = cb;
+    this.layoutSaved = sanitizeLayout(saved);
+    this.layoutDraft = resolveLayout(saved);
+    this.layoutEditing = true;
+    this.el.classList.add('layout-edit');
+    this.applyLayout(this.layoutDraft);
+    // Kartu pesanan asli hanya tampil saat ada pesanan — di mode edit
+    // tampilkan contohnya supaya posisinya tetap bisa diatur.
+    const card = document.getElementById('order-card')!;
+    const ghost = document.getElementById('order-card-ghost')!;
+    if (card.style.display === 'none') {
+      ghost.style.display = 'block';
+      ghost.classList.add('draggable');
+    }
+    for (const { el } of this.layoutElements()) el.classList.add('draggable');
+    document.getElementById('layout-toolbar')!.style.display = 'flex';
+  }
+
+  endLayoutEdit(): void {
+    this.layoutEditing = false;
+    this.layoutDrag = null;
+    this.layoutCallbacks = null;
+    this.el.classList.remove('layout-edit');
+    document.getElementById('layout-toolbar')!.style.display = 'none';
+    document.getElementById('order-card-ghost')!.style.display = 'none';
+    for (const { el } of this.layoutElements()) el.classList.remove('draggable');
+  }
+
+  /** Terapkan preset ke draf (langsung terlihat, baru tersimpan via Simpan). */
+  applyPreset(name: 'default' | 'kidal'): void {
+    if (!this.layoutEditing) return;
+    this.layoutDraft = { ...LAYOUT_PRESETS[name] };
+    this.applyLayout(this.layoutDraft);
+  }
+
+  /** Reset draf ke posisi default (baru tersimpan via Simpan). */
+  resetDraftToDefault(): void {
+    this.applyPreset('default');
+  }
+
+  private setupLayoutDrag(): void {
+    // Klik di mode edit tidak boleh memicu aksi tombol (HP, kasir, dsb.)
+    // — kecuali tombol di toolbar layout itu sendiri.
+    this.el.addEventListener('click', (e) => {
+      if (!this.layoutEditing) return;
+      if ((e.target as HTMLElement).closest('#layout-toolbar')) return;
+      e.stopPropagation();
+      e.preventDefault();
+    }, true);
+    const start = (e: PointerEvent) => {
+      if (!this.layoutEditing) return;
+      const hit = (e.target as HTMLElement).closest<HTMLElement>('.draggable');
+      if (!hit) return;
+      const entry = this.layoutElements().find(({ el }) => el === hit || el.contains(hit));
+      if (!entry) return;
+      e.preventDefault();
+      e.stopPropagation();
+      const r = entry.el.getBoundingClientRect();
+      const id = entry.id;
+      this.layoutDrag = {
+        id,
+        pointerId: e.pointerId,
+        startX: e.clientX,
+        startY: e.clientY,
+        origX: ((r.left + r.width / 2) / window.innerWidth) * 100,
+        origY: ((r.top + r.height / 2) / window.innerHeight) * 100,
+        moved: false,
+      };
+      try { hit.setPointerCapture(e.pointerId); } catch { /* abaikan */ }
+    };
+    const move = (e: PointerEvent) => {
+      const d = this.layoutDrag;
+      if (!d || e.pointerId !== d.pointerId) return;
+      const dx = ((e.clientX - d.startX) / window.innerWidth) * 100;
+      const dy = ((e.clientY - d.startY) / window.innerHeight) * 100;
+      if (Math.abs(e.clientX - d.startX) + Math.abs(e.clientY - d.startY) > 4) d.moved = true;
+      const clamp = (n: number) => Math.min(98, Math.max(2, Math.round(n * 10) / 10));
+      this.layoutDraft[d.id] = { x: clamp(d.origX + dx), y: clamp(d.origY + dy) };
+      this.applyLayout(this.layoutDraft);
+    };
+    const end = (e: PointerEvent) => {
+      if (this.layoutDrag && e.pointerId === this.layoutDrag.pointerId) this.layoutDrag = null;
+    };
+    this.el.addEventListener('pointerdown', start);
+    window.addEventListener('pointermove', move);
+    window.addEventListener('pointerup', end);
+    window.addEventListener('pointercancel', end);
+    // Toolbar
+    document.getElementById('layout-preset-default')!.addEventListener('click', () => this.applyPreset('default'));
+    document.getElementById('layout-preset-kidal')!.addEventListener('click', () => this.applyPreset('kidal'));
+    document.getElementById('layout-reset')!.addEventListener('click', () => this.resetDraftToDefault());
+    document.getElementById('layout-cancel')!.addEventListener('click', () => {
+      const cb = this.layoutCallbacks;
+      this.endLayoutEdit();
+      this.applyLayout(this.layoutSaved);
+      cb?.onCancel();
+    });
+    document.getElementById('layout-save')!.addEventListener('click', () => {
+      const cb = this.layoutCallbacks;
+      const draft = { ...this.layoutDraft };
+      this.endLayoutEdit();
+      cb?.onSave(draft);
+    });
+  }
 
   constructor(game: Game, cb: HudCallbacks) {
     this.game = game;
@@ -41,7 +208,16 @@ export class HUD {
       </div>
       <div class="hud-mid">
         <div class="panel mission" id="mission-panel"><div class="tiny">Misi hari ini</div><div id="mission-list"></div></div>
-        <div class="panel order" id="order-card" style="display:none"></div>
+      </div>
+      <div class="panel order" id="order-card" style="display:none"></div>
+      <div class="panel order" id="order-card-ghost" style="display:none"><div class="tiny">Pesanan · contoh</div><h3>Pelanggan &amp; Hewan 🐾</h3><div class="itemline"><span>Barang contoh</span><b>0/1</b></div><div class="note">Kartu pesanan — seret untuk memindah</div></div>
+      <div id="layout-toolbar" style="display:none">
+        <span>✥ <b>Ubah Layout</b> — seret tombol ke posisi baru</span>
+        <button id="layout-preset-default" type="button">Default</button>
+        <button id="layout-preset-kidal" type="button">Kidal</button>
+        <button id="layout-reset" type="button">Reset Default</button>
+        <button id="layout-cancel" type="button">Batal</button>
+        <button id="layout-save" type="button" class="primary">Simpan</button>
       </div>
       <div class="tpp-dot" aria-hidden="true"></div>
       <button class="prompt" id="interact-prompt" style="display:none"></button>
@@ -57,7 +233,7 @@ export class HUD {
         <div id="joystick"><div id="joystick-knob"></div></div>
         <button id="btn-touch-interact">E</button>
       </div>
-      <div id="rotate-overlay" style="display:none"><div>🔄 Putar perangkat ke <b>landscape</b> untuk bermain</div></div>
+      <div id="rotate-overlay" style="display:none"><div><span class="rotate-icon">📱🔄</span>Putar HP ke <b>landscape</b> untuk bermain —<br>game ini dirancang untuk layar lebar</div></div>
       <div id="toast" role="status"></div>
       <div id="tutorial-bar" style="display:none"></div>
     `;
@@ -69,6 +245,8 @@ export class HUD {
     this.buildHotbar();
     this.setupJoystick();
     this.setupRotateOverlay();
+    this.applyLayout(this.game.state.settings.layout);
+    this.setupLayoutDrag();
   }
 
   private buildHotbar(): void {
@@ -108,11 +286,13 @@ export class HUD {
       }
     };
     joy.addEventListener('touchstart', (e) => {
+      if (this.layoutEditing) return; // di mode edit, joystick diseret, bukan dipakai jalan
       e.preventDefault();
       activeId = e.changedTouches[0].identifier;
       update(e.changedTouches[0]);
     }, { passive: false });
     joy.addEventListener('touchmove', (e) => {
+      if (this.layoutEditing) return;
       e.preventDefault();
       for (const t of Array.from(e.changedTouches)) if (t.identifier === activeId) update(t);
     }, { passive: false });
@@ -131,18 +311,22 @@ export class HUD {
   }
 
   private setupRotateOverlay(): void {
-    const check = () => {
-      const ov = document.getElementById('rotate-overlay')!;
+    // Overlay potret dikendalikan main.ts (setRotateOverlayVisible) supaya
+    // tampilnya sinkron dengan jeda sim. Di sini hanya urusan touch-ui.
+    const checkTouch = () => {
       const isTouch = 'ontouchstart' in window || navigator.maxTouchPoints > 0;
-      const portrait = window.innerHeight > window.innerWidth;
-      ov.style.display = isTouch && portrait && window.innerWidth < 700 ? 'flex' : 'none';
       const touchUi = document.getElementById('touch-ui')!;
-      touchUi.style.display = isTouch ? 'block' : 'none';
+      touchUi.style.display = isTouch || this.layoutEditing ? 'block' : 'none';
       document.getElementById('controls-hint')!.style.display = isTouch ? 'none' : 'block';
     };
-    window.addEventListener('resize', check);
-    window.addEventListener('orientationchange', check);
-    check();
+    window.addEventListener('resize', checkTouch);
+    window.addEventListener('orientationchange', checkTouch);
+    checkTouch();
+  }
+
+  /** Tampilkan/sembunyikan overlay "putar ke landscape". */
+  setRotateOverlayVisible(show: boolean): void {
+    document.getElementById('rotate-overlay')!.style.display = show ? 'flex' : 'none';
   }
 
   toast(text: string, kind: 'info' | 'good' | 'bad' = 'info'): void {
