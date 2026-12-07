@@ -110,6 +110,11 @@ describe('Player TPP', () => {
     p.look(0, 10000, 1);
     expect(p.pitch).toBe(CAM_PITCH_MIN);
   });
+  it('spawn default: agak ke utara + yaw sedikit ke kanan supaya label pintu kanan tidak kepotong', () => {
+    const p = new Player();
+    expect(p.z).toBeCloseTo(1.0);
+    expect(p.yaw).toBeCloseTo(-0.1);
+  });
   it('diam bila tidak ada tombol', () => {
     const p = new Player(0, 0, 0);
     p.move(0.5, []);

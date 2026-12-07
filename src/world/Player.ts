@@ -16,9 +16,11 @@ export class Player {
   readonly speed = 2.5;
   keys = new Set<string>();
 
-  // Spawn TPP: di tengah toko menghadap ke rak belakang (yaw 0 = kamera di
-  // selatan, melihat ke utara) supaya toko langsung terlihat keseluruhan.
-  constructor(x = 0, z = 2.0, yaw = 0, pitch = CAM_PITCH_DEFAULT) {
+  // Spawn TPP: di tengah toko menghadap ke rak belakang (yaw -0,10 = kamera
+  // sedikit mengarah ke dinding kanan) supaya toko langsung terlihat
+  // keseluruhan dan label pintu Grooming/Klinik tidak kepotong tepi layar.
+  // z 1,0 memberi jarak kamera penuh (~4 m) tanpa dijepit dinding selatan.
+  constructor(x = 0, z = 1.0, yaw = -0.1, pitch = CAM_PITCH_DEFAULT) {
     this.x = x;
     this.z = z;
     this.yaw = yaw;

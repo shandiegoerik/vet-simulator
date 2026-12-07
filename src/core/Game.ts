@@ -92,7 +92,7 @@ export function newGameState(shopName: string, tutorial = true): SaveV1 {
     emergencyStockDay: null,
     tutorial: { step: tutorial ? 0 : 99, complete: !tutorial },
     rngState: (Math.random() * 0xffffffff) >>> 0,
-    player: { x: 0, z: 2.0, yaw: 0, pitch: 0.32 },
+    player: { x: 0, z: 1.0, yaw: -0.1, pitch: 0.32 },
     settings: { quality: 'medium', volume: 70, sensitivity: 1, reducedMotion: false },
     simTimeSec: 0,
     missionProgress: {},

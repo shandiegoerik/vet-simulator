@@ -44,6 +44,13 @@ Checklist per fase (gate pass/fail). Diperbarui tiap fase selesai.
 - [x] Save lama tetap kompatibel (pitch lama dijepit ke rentang orbit)
 - **Gate TPP: PASS** — typecheck bersih, Vitest 47/47 (17 baru di tests/tpp.test.ts), build OK (JS gzip 145,6 KB), e2e 17 lolos + 3 skip (Chromium + mobile-landscape), screenshot spawn terverifikasi: Rak A/B/C, kasir, pintu Grooming/Klinik, dan Mochi terlihat sekaligus, tanpa console error
 
+## Perbaikan label pintu (2026-12-07, lanjutan TPP)
+- [x] Label pintu Grooming/Klinik yang dari sudut kamera spawn terbaca "GROO…"/"KLIN…" sudah diperbaiki: penyebabnya sprite billboard yang menjulur ke dinding dan terpotong, plus teks "BUKA LEVEL 3/5" yang meluber dari kanvas 256px
+- [x] Label pintu diganti jadi bidang datar menempel di pintu (`textPlane`), teks kanvas di-auto-fit supaya baris terpanjang muat; spawn digeser ke z 1,0 + yaw -0,10 supaya jarak kamera penuh ~4 m dan dinding kanan masuk frame
+- [x] Verifikasi: screenshot spawn 1280×720 — "GROOMING / BUKA LEVEL 3" dan "KLINIK / BUKA LEVEL 5" terbaca utuh; dari depan juga utuh
+- **Gate: PASS** — typecheck bersih, Vitest 48/48 (1 tes spawn baru), build OK, e2e 17 lolos + 3 skip (Chromium + mobile-landscape), tanpa console error
+- Catatan: papan "PAW & CARE" di dinding belakang masih terpotong sebagian ("AW & CARE") dari sudut spawn — sudah ada sejak awal, bukan bagian perbaikan ini
+
 ## P3 — Grooming L3–4 — BELUM DIMULAI
 ## P4 — Klinik L5–6 — BELUM DIMULAI
 ## P5 — L7–10 — BELUM DIMULAI

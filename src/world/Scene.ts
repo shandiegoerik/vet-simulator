@@ -274,9 +274,13 @@ export class ShopScene {
     const panel = new THREE.Mesh(new THREE.PlaneGeometry(0.9, 1.9), new THREE.MeshLambertMaterial({ color: 0xa9beab }));
     panel.position.set(0, 1.1, 0.06);
     g.add(panel);
-    const label = this.textSprite(`${title}\n${sub}`, '#375b48', '#f7f0d9', 256, 96);
-    label.position.set(0, 1.25, 0.09);
-    label.scale.set(0.85, 0.32, 1);
+    // Label sebagai bidang datar di permukaan pintu (bukan sprite): sprite
+    // billboard menjulur ke arah dinding dan terpotong dinding saat dilihat
+    // miring dari sudut kamera spawn TPP ("GROO…"/"KLIN…"). Bidang datar
+    // menempel di pintu, jadi dari sudut mana pun tetap terbaca utuh.
+    const label = this.textPlane(`${title}\n${sub}`, '#375b48', '#f7f0d9', 256, 96);
+    label.position.set(0, 1.25, 0.075);
+    label.scale.set(0.9, 0.34, 1);
     g.add(label);
     const knob = new THREE.Mesh(new THREE.SphereGeometry(0.04, 8, 8), new THREE.MeshLambertMaterial({ color: 0x5e7366 }));
     knob.position.set(0.4, 1.05, 0.09);
@@ -412,7 +416,7 @@ export class ShopScene {
     g.position.y = moving && !reducedMotion ? Math.abs(Math.cos(walkPhase)) * 0.04 : 0;
   }
 
-  private textSprite(text: string, fg: string, bg: string, w: number, h: number): THREE.Sprite {
+  private textCanvas(text: string, fg: string, bg: string, w: number, h: number): HTMLCanvasElement {
     const canvas = document.createElement('canvas');
     canvas.width = w;
     canvas.height = h;
@@ -423,17 +427,35 @@ export class ShopScene {
     ctx.roundRect(0, 0, w, h, r);
     ctx.fill();
     ctx.fillStyle = fg;
-    ctx.font = `bold ${Math.floor(h * 0.42)}px system-ui, sans-serif`;
     ctx.textAlign = 'center';
     ctx.textBaseline = 'middle';
     const lines = text.split('\n');
+    // Kecilkan font otomatis supaya baris terpanjang muat di kanvas —
+    // kalau tidak, teks kepotong di tepi (mis. "BUKA LEVEL 3" jadi "BUKA LE…").
+    let fontPx = Math.floor(h * 0.42);
+    ctx.font = `bold ${fontPx}px system-ui, sans-serif`;
+    const maxW = Math.max(...lines.map((l) => ctx.measureText(l).width));
+    if (maxW > w - 16) fontPx = Math.max(8, Math.floor((fontPx * (w - 16)) / maxW));
+    ctx.font = `bold ${fontPx}px system-ui, sans-serif`;
     lines.forEach((line, i) => {
       ctx.fillText(line, w / 2, h / 2 + (i - (lines.length - 1) / 2) * h * 0.4);
     });
-    const tex = new THREE.CanvasTexture(canvas);
+    return canvas;
+  }
+
+  private textSprite(text: string, fg: string, bg: string, w: number, h: number): THREE.Sprite {
+    const tex = new THREE.CanvasTexture(this.textCanvas(text, fg, bg, w, h));
     tex.colorSpace = THREE.SRGBColorSpace;
     const mat = new THREE.SpriteMaterial({ map: tex, transparent: true });
     return new THREE.Sprite(mat);
+  }
+
+  /** Label teks sebagai bidang datar (menempel di permukaan, ikut rotasi grup). */
+  private textPlane(text: string, fg: string, bg: string, w: number, h: number): THREE.Mesh {
+    const tex = new THREE.CanvasTexture(this.textCanvas(text, fg, bg, w, h));
+    tex.colorSpace = THREE.SRGBColorSpace;
+    const mat = new THREE.MeshBasicMaterial({ map: tex, transparent: true });
+    return new THREE.Mesh(new THREE.PlaneGeometry(1, 1), mat);
   }
 
   private nameLabel(name: string, pet: string): THREE.Sprite {
