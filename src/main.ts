@@ -1,0 +1,347 @@
+// ── Vet Simulator — titik masuk: wiring Game + Scene + Input + UI ─────────
+import './styles/game.css';
+import { Game, newGameState } from './core/Game';
+import { ShopScene } from './world/Scene';
+import { Player } from './world/Player';
+import { InputManager } from './input/InputManager';
+import { HUD } from './ui/HUD';
+import { Menus } from './ui/Menus';
+import { readSave, writeSave, parseSaveJson, SAVE_KEY } from './systems/Save';
+import { fmtRp } from './data/customers';
+
+const canvas = document.getElementById('game-canvas') as HTMLCanvasElement;
+const hudEl = document.getElementById('hud')!;
+const compatEl = document.getElementById('compat')!;
+
+// ── WebGL2 check ───────────────────────────────────────────────────────────
+const gl2 = canvas.getContext('webgl2');
+if (!gl2) {
+  compatEl.classList.add('show');
+  throw new Error('WebGL2 tidak tersedia');
+}
+
+// ── State ──────────────────────────────────────────────────────────────────
+const game = new Game();
+let saveLoaded = false;
+const saved = readSave(localStorage);
+if (saved.ok) {
+  game.load(saved.save);
+  saveLoaded = true;
+}
+
+const scene = new ShopScene(canvas);
+const player = new Player(game.state.player.x, game.state.player.z, game.state.player.yaw, game.state.player.pitch);
+const joyKeys = new Set<string>();
+(window as unknown as { __joyKeys?: Set<string> }).__joyKeys = joyKeys;
+const keyboardKeys = new Set<string>();
+
+let context: 'title' | 'gameplay' | 'modal' | 'paused' = 'title';
+let lastPhase = game.state.phase;
+let levelUpQueued: number | null = null;
+
+// ── Save ───────────────────────────────────────────────────────────────────
+// Jangan tulis save saat pengguna belum pernah bermain (mis. baru buka judul
+// lalu reload): beforeunload tidak boleh "menciptakan" save dari state baru.
+let hasStarted = saveLoaded;
+let lastKnownRevision = game.state.revision;
+let conflictWarned = false;
+
+function persist(reason: string): void {
+  const save = game.serialize();
+  // Single-tab revision check: jangan timpa save yang lebih baru dari tab lain
+  try {
+    const raw = localStorage.getItem(SAVE_KEY);
+    if (raw) {
+      const parsed = JSON.parse(raw) as { revision?: number };
+      if (typeof parsed.revision === 'number' && parsed.revision > lastKnownRevision + 1 && !conflictWarned) {
+        conflictWarned = true;
+        hud.toast('Save di tab lain lebih baru — autosave dijeda di tab ini.', 'bad');
+        return;
+      }
+    }
+  } catch { /* abaikan */ }
+  const res = writeSave(localStorage, save);
+  lastKnownRevision = save.revision;
+  if (!res.ok) hud.toast(`Gagal menyimpan: ${res.error}`, 'bad');
+  void reason;
+}
+
+function exportSave(): void {
+  const text = JSON.stringify(game.serialize(), null, 2);
+  const blob = new Blob([text], { type: 'application/json' });
+  const a = document.createElement('a');
+  a.href = URL.createObjectURL(blob);
+  a.download = `vet-simulator-save-hari-${game.state.day}.json`;
+  a.click();
+  URL.revokeObjectURL(a.href);
+}
+
+async function importSave(file: File): Promise<void> {
+  const text = await file.text();
+  const parsed = parseSaveJson(text);
+  if (!parsed.ok) {
+    hud.toast(`Impor ditolak: ${parsed.error}`, 'bad');
+    return;
+  }
+  if (!window.confirm('Impor akan menimpa save saat ini. Lanjutkan?')) return;
+  game.load(parsed.save);
+  hasStarted = true;
+  syncPlayerFromSave();
+  lastKnownRevision = game.state.revision;
+  persist('import');
+  hud.toast('Save berhasil diimpor.', 'good');
+  menus.close();
+}
+
+function syncPlayerFromSave(): void {
+  player.x = game.state.player.x;
+  player.z = game.state.player.z;
+  player.yaw = game.state.player.yaw;
+  player.pitch = game.state.player.pitch;
+}
+
+// ── UI ─────────────────────────────────────────────────────────────────────
+const menus = new Menus(game, {
+  onModalOpen: () => {
+    context = 'modal';
+    input.context = 'modal';
+    input.releasePointer();
+    game.paused = true;
+  },
+  onModalClose: () => {
+    if (context === 'title') return;
+    context = 'gameplay';
+    input.context = 'gameplay';
+    game.paused = false;
+    // Jangan kunci pointer otomatis — tombol HUD harus tetap bisa diklik.
+    // Mouse-look aktif saat pemain mengklik area dunia 3D.
+  },
+  onNewGame: (shopName, tutorial) => {
+    game.load(newGameState(shopName, tutorial));
+    hasStarted = true;
+    lastPhase = game.state.phase;
+    syncPlayerFromSave();
+    persist('new-game');
+    startGameplay();
+  },
+  onContinue: () => {
+    startGameplay();
+  },
+  onQuitToTitle: () => {
+    persist('quit');
+    context = 'title';
+    input.context = 'title';
+    game.paused = true;
+    input.releasePointer();
+    menus.close();
+    hudEl.style.display = 'none';
+    const s = readSave(localStorage);
+    menus.showTitle(s.ok, s.ok ? `Hari ${s.save.day} · ${fmtRp(s.save.cash)}` : '');
+  },
+  onExportSave: exportSave,
+  onImportSave: (f) => { void importSave(f); },
+  onQualityChange: (q) => scene.setQuality(q),
+});
+menus.bindCommon();
+
+const hud = new HUD(game, {
+  onOpenPhone: () => menus.showPhone('home'),
+  onOpenCheckout: () => menus.showCheckout(),
+  onOpenSettings: () => menus.showSettings(false),
+  onInteract: () => doInteract(),
+  onSelectSlot: (slot) => { hud.selectedSlot = slot; },
+});
+
+const input = new InputManager(canvas, {
+  onInteract: () => doInteract(),
+  onPhone: () => menus.showPhone('home'),
+  onInventory: () => menus.showPhone('ledger'),
+  onPause: () => {
+    if (context === 'gameplay') {
+      context = 'paused';
+      input.context = 'paused';
+      game.paused = true;
+      input.releasePointer();
+      menus.showPause();
+    } else if (context === 'paused' || context === 'modal') {
+      menus.close();
+    }
+  },
+  onHotbar: (slot) => { hud.selectedSlot = slot; },
+  onReturnItem: () => {
+    const carrySkus = Object.keys(game.state.inventory.carry);
+    const sku = carrySkus[hud.selectedSlot - 1] ?? carrySkus[0];
+    if (sku) {
+      const res = game.returnItem(sku, 'carry');
+      if (!res.ok) hud.toast(res.error, 'bad');
+    }
+  },
+  onLook: (dx, dy) => player.look(dx, dy, game.state.settings.sensitivity),
+  onMoveKey: (code, down) => {
+    if (down) keyboardKeys.add(code);
+    else keyboardKeys.delete(code);
+  },
+});
+
+function rewireGame(): void {
+  // Game diganti (new game / import): sambungkan ulang listener UI
+  game.on('toast', (p) => {
+    const t = p as { text: string; kind?: 'info' | 'good' | 'bad' };
+    hud.toast(t.text, t.kind);
+  });
+  game.on('levelup', (p) => {
+    const lvl = (p as { level: number }).level;
+    levelUpQueued = lvl;
+  });
+  game.on('autosave', () => persist('autosave'));
+  game.on('change', () => {
+    if (game.state.phase === 'REPORT' && lastPhase !== 'REPORT') {
+      lastPhase = 'REPORT';
+      menus.showReport();
+    } else {
+      lastPhase = game.state.phase;
+    }
+    if (levelUpQueued !== null && context === 'gameplay' && !menus.isOpen) {
+      const lvl = levelUpQueued;
+      levelUpQueued = null;
+      menus.showLevelUp(lvl);
+    }
+  });
+  scene.setQuality(game.state.settings.quality);
+}
+rewireGame();
+
+function startGameplay(): void {
+  hasStarted = true;
+  menus.close();
+  hudEl.style.display = 'flex';
+  context = 'gameplay';
+  input.context = 'gameplay';
+  lastPhase = game.state.phase;
+  game.paused = false;
+  scene.setQuality(game.state.settings.quality);
+  resize();
+}
+
+// ── Interaksi ──────────────────────────────────────────────────────────────
+function doInteract(): void {
+  if (context !== 'gameplay') return;
+  const it = player.nearestInteractable(scene.interactables);
+  if (!it) return;
+  switch (it.kind) {
+    case 'shelf':
+      menus.showShelf(it.shelf as 'A' | 'B' | 'C' | 'X');
+      break;
+    case 'counter': {
+      const cust = game.frontCustomer;
+      const carrySkus = Object.keys(game.state.inventory.carry);
+      const selected = carrySkus[hud.selectedSlot - 1] ?? carrySkus[0];
+      if (cust && cust.state === 'request' && selected) {
+        const res = game.placeCheckout(selected);
+        if (!res.ok) hud.toast(res.error, 'bad');
+        else hud.toast(`${selected} diletakkan di kasir.`, 'good');
+      } else {
+        menus.showCheckout();
+      }
+      break;
+    }
+    case 'door': {
+      if (game.state.phase === 'PREP') {
+        const res = game.openShop();
+        if (!res.ok) hud.toast(res.error, 'bad');
+      } else if (game.state.phase === 'OPEN') {
+        const res = game.closeShop();
+        if (!res.ok) hud.toast(res.error, 'bad');
+      } else {
+        hud.toast('Toko sedang tutup — lihat laporan hari ini.');
+      }
+      break;
+    }
+    case 'delivery': {
+      const d = game.state.deliveries.find((x) => x.status === 'ready');
+      if (d) {
+        const res = game.receiveDelivery(d.id);
+        if (!res.ok) hud.toast(res.error, 'bad');
+      }
+      break;
+    }
+    case 'grooming':
+      hud.toast('🔒 Grooming terbuka di Level 3 (Fase 3).');
+      break;
+    case 'clinic':
+      hud.toast('🔒 Klinik hewan terbuka di Level 5 (Fase 4).');
+      break;
+    case 'warehouse': {
+      const n = Object.values(game.state.inventory.warehouse).reduce((a, b) => a + b, 0);
+      hud.toast(`Gudang: ${n} barang. Isi rak lewat menu rak (E di rak) atau HP.`);
+      break;
+    }
+    case 'cat':
+      hud.toast('Mochi mengeong~ 🐱');
+      break;
+  }
+}
+
+// ── Loop ───────────────────────────────────────────────────────────────────
+function resize(): void {
+  const w = window.innerWidth;
+  const h = window.innerHeight;
+  scene.resize(w, h);
+}
+window.addEventListener('resize', resize);
+resize();
+
+// Esc menutup modal (bukan hanya jeda)
+window.addEventListener('keydown', (e) => {
+  if (e.key === 'Escape' && menus.isOpen && context === 'modal') menus.close();
+});
+
+document.addEventListener('visibilitychange', () => {
+  if (document.hidden && hasStarted) persist('hidden');
+});
+window.addEventListener('beforeunload', () => {
+  if (hasStarted) persist('unload');
+});
+
+let lastT = performance.now();
+function frame(now: number): void {
+  requestAnimationFrame(frame);
+  const dt = Math.min((now - lastT) / 1000, 0.25);
+  lastT = now;
+
+  const simActive = context === 'gameplay' && !document.hidden;
+  if (simActive) {
+    player.keys = new Set([...keyboardKeys, ...joyKeys]);
+    player.move(dt, scene.colliders);
+    game.tick(dt, true);
+    game.state.player.x = player.x;
+    game.state.player.z = player.z;
+    game.state.player.yaw = player.yaw;
+    game.state.player.pitch = player.pitch;
+  }
+
+  // Kamera
+  scene.camera.position.set(player.x, player.eye, player.z);
+  scene.camera.rotation.set(player.pitch, player.yaw, 0);
+
+  // Prompt interaksi
+  if (context === 'gameplay') {
+    const it = player.nearestInteractable(scene.interactables);
+    hud.setPrompt(it ? it.label(game.state) : null);
+  } else {
+    hud.setPrompt(null);
+  }
+
+  scene.update(game.state, dt);
+  if (context !== 'title') hud.render();
+  scene.render();
+}
+requestAnimationFrame(frame);
+
+// ── Layar judul awal ───────────────────────────────────────────────────────
+menus.showTitle(saveLoaded, saveLoaded ? `Hari ${game.state.day} · ${fmtRp(game.state.cash)}` : '');
+input.context = 'title';
+scene.setQuality(game.state.settings.quality);
+
+// Hook untuk e2e / debugging (bukan backend — hanya akses lokal)
+(window as unknown as { __vet?: unknown }).__vet = { game, player, scene, menus, hud };

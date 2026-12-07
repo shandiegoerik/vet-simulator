@@ -1,0 +1,152 @@
+import { test, expect } from '@playwright/test';
+
+// Alur retail end-to-end lewat hook debug window.__vet (simulasi murni).
+// UI nyata (judul, HUD, modal) juga diverifikasi agar tidak ada layar kosong.
+
+test.beforeEach(async ({ page }) => {
+  await page.goto('/');
+  await page.evaluate(() => localStorage.clear());
+  await page.reload();
+});
+
+test('judul tampil, new game masuk ke toko 3D', async ({ page }) => {
+  await expect(page.locator('.titlecard h2')).toContainText('Vet');
+  await page.click('#btn-newgame');
+  await page.click('#btn-confirm-new');
+  await expect(page.locator('#hud')).toBeVisible();
+  await expect(page.locator('#hud-cash')).toContainText('Rp 1.000.000');
+  await expect(page.locator('#hud-day')).toContainText('HARI 1');
+  // Canvas WebGL aktif
+  const hasGl = await page.evaluate(() => {
+    const c = document.getElementById('game-canvas') as HTMLCanvasElement;
+    return !!c.getContext('webgl2');
+  });
+  expect(hasGl).toBe(true);
+});
+
+test('alur retail: buka toko → pelanggan → checkout → kas bertambah', async ({ page }) => {
+  await page.click('#btn-newgame');
+  await page.click('#btn-confirm-new');
+  // Buka toko lewat sim (klik pintu butuh pointer lock; pakai command langsung)
+  await page.evaluate(() => {
+    const v = (window as unknown as { __vet: { game: { openShop: () => unknown } } }).__vet;
+    v.game.openShop();
+  });
+  await expect(page.locator('#hud-phase')).toContainText('Buka');
+  // Majukan sim 120 detik nyata (1 dtk = 1 menit sim) — tunggu pelanggan di kasir
+  await page.waitForFunction(
+    () => {
+      const v = (window as unknown as { __vet: { game: { frontCustomer: { state: string } | null } } }).__vet;
+      return v.game.frontCustomer?.state === 'request';
+    },
+    { timeout: 30000 },
+  );
+  await expect(page.locator('#order-card')).toBeVisible();
+  // Selesaikan pesanan lewat command (jalan pintas sim; UI kasir diverifikasi terpisah)
+  const result = await page.evaluate(() => {
+    const v = (window as unknown as {
+      __vet: { game: {
+        frontCustomer: { order: Record<string, number> } | null;
+        pickup: (s: string) => { ok: boolean };
+        placeCheckout: (s: string) => { ok: boolean };
+        completeSale: () => { ok: boolean; data?: { total: number } };
+      } };
+    }).__vet;
+    const order = v.game.frontCustomer!.order;
+    for (const [sku, qty] of Object.entries(order)) {
+      for (let i = 0; i < qty; i++) {
+        if (!v.game.pickup(sku).ok) return { ok: false, step: 'pickup ' + sku };
+        if (!v.game.placeCheckout(sku).ok) return { ok: false, step: 'place ' + sku };
+      }
+    }
+    return v.game.completeSale();
+  });
+  expect(result.ok).toBe(true);
+  const cash = await page.locator('#hud-cash').textContent();
+  expect(cash).not.toBe('Rp 1.000.000');
+  await expect(page.locator('#hud-xp')).toContainText('8 / 120 XP');
+});
+
+test('kasir modal terbuka dan menampilkan pesanan', async ({ page }) => {
+  await page.click('#btn-newgame');
+  await page.click('#btn-confirm-new');
+  await page.evaluate(() => {
+    const v = (window as unknown as { __vet: { game: { openShop: () => unknown } } }).__vet;
+    v.game.openShop();
+  });
+  await page.waitForFunction(
+    () => {
+      const v = (window as unknown as { __vet: { game: { frontCustomer: { state: string } | null } } }).__vet;
+      return v.game.frontCustomer?.state === 'request';
+    },
+    { timeout: 30000 },
+  );
+  await page.click('#btn-checkout');
+  await expect(page.locator('#modal')).toContainText('Kasir');
+  await expect(page.locator('#modal')).toContainText('Total bayar');
+  // Tombol bayar disabled sampai pesanan lengkap
+  const btn = page.locator('[data-action="complete-sale"]');
+  await expect(btn).toBeDisabled();
+  await page.keyboard.press('Escape');
+});
+
+test('supplier: pesan stok, timer jalan, terima pengiriman', async ({ page }) => {
+  await page.click('#btn-newgame');
+  await page.click('#btn-confirm-new');
+  const ordered = await page.evaluate(() => {
+    const v = (window as unknown as { __vet: { game: { orderStock: (i: Record<string, number>) => { ok: boolean } } } }).__vet;
+    return v.game.orderStock({ CAT_DRY: 2 });
+  });
+  expect(ordered.ok).toBe(true);
+  await expect(page.locator('#hud-cash')).toContainText('Rp 963.000');
+  // Tunggu pengiriman siap (ETA 20-35 detik aktif)
+  await page.waitForFunction(
+    () => {
+      const v = (window as unknown as { __vet: { game: { state: { deliveries: { status: string }[] } } } }).__vet;
+      return v.game.state.deliveries[0]?.status === 'ready';
+    },
+    { timeout: 60000 },
+  );
+  const received = await page.evaluate(() => {
+    const v = (window as unknown as { __vet: { game: { state: { deliveries: { id: string }[] }, receiveDelivery: (id: string) => { ok: boolean } } } }).__vet;
+    return v.game.receiveDelivery(v.game.state.deliveries[0].id);
+  });
+  expect(received.ok).toBe(true);
+});
+
+test('save tersimpan dan bisa dilanjutkan (reload)', async ({ page }) => {
+  await page.click('#btn-newgame');
+  await page.click('#btn-confirm-new');
+  await page.evaluate(() => {
+    const v = (window as unknown as { __vet: { game: { openShop: () => unknown } } }).__vet;
+    v.game.openShop();
+  });
+  // Tunggu autosave/inisialisasi lalu reload
+  await page.waitForTimeout(1500);
+  await page.evaluate(() => {
+    const v = (window as unknown as { __vet: { game: { state: { cash: number } } } }).__vet;
+    v.game.state.cash = 777000;
+    // paksa persist lewat beforeunload tidak andal di tes: tulis langsung
+    localStorage.setItem('vet-simulator.save.v1', JSON.stringify(v.game.state));
+  });
+  await page.reload();
+  await expect(page.locator('#btn-continue')).toBeVisible();
+  await page.click('#btn-continue');
+  await expect(page.locator('#hud-cash')).toContainText('Rp 777.000');
+});
+
+test('tidak ada error konsol & tidak ada request eksternal', async ({ page }) => {
+  const errors: string[] = [];
+  const external: string[] = [];
+  page.on('console', (m) => { if (m.type() === 'error') errors.push(m.text()); });
+  page.on('request', (r) => {
+    const url = r.url();
+    if (!url.startsWith('http://127.0.0.1') && !url.startsWith('data:') && !url.startsWith('blob:')) external.push(url);
+  });
+  await page.goto('/');
+  await page.click('#btn-newgame');
+  await page.click('#btn-confirm-new');
+  await page.waitForTimeout(3000);
+  expect(errors).toEqual([]);
+  expect(external).toEqual([]);
+});
