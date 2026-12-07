@@ -8,6 +8,7 @@ import { levelProgress } from '../core/Game';
 export interface HudCallbacks {
   onOpenPhone: () => void;
   onOpenCheckout: () => void;
+  onOpenServe: () => void;
   onOpenSettings: () => void;
   onInteract: () => void;
   onSelectSlot: (slot: number) => void;
@@ -20,6 +21,7 @@ export class HUD {
   private lastRender = '';
   selectedSlot = 1;
   private toastTimer: number | null = null;
+  private lastOrderSig = '';
 
   constructor(game: Game, cb: HudCallbacks) {
     this.game = game;
@@ -44,7 +46,7 @@ export class HUD {
       <div class="tpp-dot" aria-hidden="true"></div>
       <button class="prompt" id="interact-prompt" style="display:none"></button>
       <div class="hud-bottom">
-        <div class="hint" id="controls-hint">W A S D · Jalan &nbsp;|&nbsp; Mouse / Drag · Putar kamera &nbsp;|&nbsp; E · Interaksi &nbsp;|&nbsp; H · HP &nbsp;|&nbsp; Tab · Tas</div>
+        <div class="hint" id="controls-hint">Klik pelanggan / tombol Layani → klik barang di katalog → otomatis terbayar &nbsp;|&nbsp; W A S D · Jalan &nbsp;|&nbsp; Mouse / Drag · Putar kamera &nbsp;|&nbsp; H · HP</div>
         <div class="slots" id="hotbar"></div>
         <div class="tools">
           <button class="tool" id="btn-phone">📱<small>HP · H</small></button>
@@ -189,25 +191,40 @@ export class HUD {
       return `<div class="itemline"><span>${claimed ? '✓ ' : ''}${m.title}</span><b>${Math.min(p, m.target)}/${m.target}${done && !claimed ? ' · klaim di HP' : ''}</b></div>`;
     }).join('') + `<div class="note">Hadiah misi diklaim lewat HP → Misi</div>`;
 
-    // Kartu pesanan (hanya saat ada pelanggan di kasir)
+    // Kartu pesanan (hanya saat ada pelanggan di kasir).
+    // Isi kartu hanya dibangun ulang bila pesanannya berubah — tombol
+    // "Layani" tidak boleh dicopot dari DOM tiap detik (kesabaran menipis)
+    // karena klik pengguna/tes akan gagal.
     const cust = this.game.frontCustomer;
     const card = document.getElementById('order-card')!;
     if (cust && cust.state === 'request') {
       card.style.display = 'block';
       const total = Object.entries(cust.order).reduce((sum, [sku, q]) => sum + q * cust.quote[sku], 0);
+      const sig = JSON.stringify([cust.id, cust.order, s.inventory.checkout, total]);
+      if (sig !== this.lastOrderSig) {
+        this.lastOrderSig = sig;
+        card.innerHTML = `
+          <div class="tiny">Pesanan · ${cust.name}</div>
+          <h3>${cust.name} &amp; ${cust.petName} 🐾</h3>
+          ${Object.entries(cust.order).map(([sku, q]) => {
+            const have = s.inventory.checkout[sku] ?? 0;
+            return `<div class="itemline"><span>${have >= q ? '✓ ' : ''}${PRODUCT_MAP[sku].icon} ${PRODUCT_MAP[sku].name}</span><b>${have}/${q} · ${fmtRp(cust.quote[sku] * q)}</b></div>`;
+          }).join('')}
+          <div class="itemline"><span><b>Total</b></span><b>${fmtRp(total)}</b></div>
+          <div class="tiny" style="margin-top:8px">Kesabaran · <span id="order-patience-pct"></span></div>
+          <div class="patience"><i id="order-patience-bar"></i></div>
+          <button class="primary serve-pulse" id="btn-serve" style="width:100%;margin-top:10px">🛒 Layani — klik katalog, otomatis bayar</button>`;
+        document.getElementById('btn-serve')?.addEventListener('click', () => this.cb.onOpenServe());
+      }
+      // Kesabaran diperbarui di tempat, tanpa membangun ulang kartu.
       const pct = Math.round((cust.patience / cust.patienceMax) * 100);
-      card.innerHTML = `
-        <div class="tiny">Pesanan · ${cust.name}</div>
-        <h3>${cust.name} &amp; ${cust.petName} 🐾</h3>
-        ${Object.entries(cust.order).map(([sku, q]) => {
-          const have = s.inventory.checkout[sku] ?? 0;
-          return `<div class="itemline"><span>${have >= q ? '✓ ' : ''}${PRODUCT_MAP[sku].icon} ${PRODUCT_MAP[sku].name}</span><b>${have}/${q} · ${fmtRp(cust.quote[sku] * q)}</b></div>`;
-        }).join('')}
-        <div class="itemline"><span><b>Total</b></span><b>${fmtRp(total)}</b></div>
-        <div class="tiny" style="margin-top:8px">Kesabaran · ${pct}%</div>
-        <div class="patience"><i style="width:${pct}%"></i></div>`;
+      const pctEl = document.getElementById('order-patience-pct');
+      if (pctEl) pctEl.textContent = `${pct}%`;
+      const barEl = document.getElementById('order-patience-bar') as HTMLElement | null;
+      if (barEl) barEl.style.width = `${pct}%`;
     } else {
       card.style.display = 'none';
+      this.lastOrderSig = '';
     }
 
     // Hotbar: 4 slot dari carry (urutan SKU)
@@ -228,8 +245,8 @@ export class HUD {
     const bar = document.getElementById('tutorial-bar')!;
     if (!s.tutorial.complete) {
       const steps = [
-        'Langkah 1/5: Dekati Rak A lalu tekan E — ambil Dry food kucing.',
-        'Langkah 2/5: Letakkan barang di kasir (E di kasir / tombol Kasir), lalu terima pembayaran.',
+        'Langkah 1/5: Klik pelanggan / tombol Layani — lalu klik barang di katalog sampai keranjang cocok, otomatis terbayar.',
+        'Langkah 2/5: Penjualan selesai otomatis saat keranjang cocok persis — tanpa tombol bayar.',
         'Langkah 3/5: Buka HP (H) → Supplier — pesan stok.',
         'Langkah 4/5: Ambil kotak pengiriman di depan toko (E).',
         'Langkah 5/5: Buka toko lewat pintu / tombol Buka Toko.',

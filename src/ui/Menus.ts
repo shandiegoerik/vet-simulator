@@ -245,7 +245,10 @@ export class Menus {
     return '';
   }
 
-  // ── Kasir ───────────────────────────────────────────────────────────────
+  // ── Layani pelanggan (aliran simpel) ────────────────────────────────────
+  // Keranjang di kiri, katalog di kanan. Klik barang di katalog untuk
+  // memasukkannya ke keranjang; begitu cocok persis dengan pesanan,
+  // penjualan selesai OTOMATIS — tanpa tombol bayar terpisah.
   showCheckout(): void {
     const s = this.game.state;
     const cust = this.game.frontCustomer;
@@ -253,28 +256,98 @@ export class Menus {
       this.open(this.header('Kasir', 'Belum ada pesanan') + `<p class="note">Belum ada pelanggan di kasir. Pelanggan akan datang setelah toko dibuka.</p><button class="primary" data-action="close">Kembali</button>`);
       return;
     }
+    const checkout = s.inventory.checkout;
     const total = Object.entries(cust.order).reduce((sum, [sku, q]) => sum + q * cust.quote[sku], 0);
-    const exact = Object.keys(cust.order).every((sku) => (s.inventory.checkout[sku] ?? 0) === cust.order[sku])
-      && Object.keys(s.inventory.checkout).every((sku) => cust.order[sku] !== undefined);
-    const lines = Object.entries(cust.order).map(([sku, q]) => {
-      const have = s.inventory.checkout[sku] ?? 0;
-      return `<div class="itemline"><span>${have >= q ? '✓' : '○'} ${PRODUCT_MAP[sku].icon} ${PRODUCT_MAP[sku].name} ×${q}</span><b>${have}/${q} · ${fmtRp(cust.quote[sku] * q)}</b></div>`;
+    const extraSkus = Object.keys(checkout).filter((sku) => (cust.order[sku] ?? 0) < (checkout[sku] ?? 0));
+    const missing = Object.entries(cust.order)
+      .filter(([sku, q]) => (checkout[sku] ?? 0) < q)
+      .map(([sku, q]) => `${PRODUCT_MAP[sku].name} ×${q - (checkout[sku] ?? 0)}`);
+
+    // Keranjang: baris pesanan + baris kelebihan (bila ada)
+    const basketLines = Object.entries(cust.order).map(([sku, q]) => {
+      const have = checkout[sku] ?? 0;
+      return `<div class="itemline"><span>${have >= q ? '✓ ' : ''}${PRODUCT_MAP[sku].icon} ${PRODUCT_MAP[sku].name}</span><span><button data-serve-remove="${sku}" aria-label="Keluarkan ${PRODUCT_MAP[sku].name}" ${have > 0 ? '' : 'disabled'}>−</button> <b>${have}/${q}</b> <button data-serve-add="${sku}" aria-label="Tambah ${PRODUCT_MAP[sku].name}">+</button></span></div>`;
+    }).join('') + Object.keys(checkout).filter((sku) => cust.order[sku] === undefined).map((sku) => {
+      const have = checkout[sku] ?? 0;
+      return `<div class="itemline"><span>⚠️ ${PRODUCT_MAP[sku].icon} ${PRODUCT_MAP[sku].name} <small>(tidak dipesan)</small></span><span><button data-serve-remove="${sku}" aria-label="Keluarkan ${PRODUCT_MAP[sku].name}">✕ Keluarkan</button> <b>×${have}</b></span></div>`;
     }).join('');
-    const extra = Object.keys(s.inventory.checkout).filter((sku) => cust.order[sku] === undefined);
-    this.open(this.header('Kasir', `Pesanan · ${cust.name} & ${cust.petName}`) + lines +
-      (extra.length ? `<p class="danger">Ada barang berlebih di kasir: ${extra.map((x) => PRODUCT_MAP[x].name).join(', ')} — kembalikan dulu.</p>` : '') +
-      `<div class="foot"><div><div class="tiny">Total bayar</div><b style="font-size:22px">${fmtRp(total)}</b></div><button class="primary" data-action="complete-sale" ${exact ? '' : 'disabled'}>Terima Pembayaran</button></div>
-      <p class="note">Ambil barang dari rak (E), letakkan di kasir (E di kasir / tombol di bawah), lalu konfirmasi di sini. Barang salah bisa dikembalikan.</p>
-      <div class="rows">${Object.keys(s.inventory.checkout).map((sku) => `<button data-action="return-item" data-sku="${sku}">↩ Kembalikan ${PRODUCT_MAP[sku].name} ×${s.inventory.checkout[sku]}</button>`).join('')}</div>`);
-    this.modal.querySelector('[data-action="complete-sale"]')?.addEventListener('click', () => {
-      const res = this.game.completeSale();
-      if (res.ok) this.close(); else this.game.toast(res.error, 'bad');
-    });
-    this.modal.querySelectorAll('[data-action="return-item"]').forEach((b) => {
-      b.addEventListener('click', () => {
-        this.game.returnItem((b as HTMLElement).dataset.sku!);
-        this.showCheckout();
+
+    const hint = extraSkus.length > 0
+      ? `<p class="danger">Kelebihan: ${extraSkus.map((sku) => `${PRODUCT_MAP[sku].name} ×${(checkout[sku] ?? 0) - (cust.order[sku] ?? 0)}`).join(', ')} — klik ✕ / − untuk keluarkan, lalu keranjang cocok lagi.</p>`
+      : missing.length > 0
+        ? `<p class="note">Masih kurang: ${missing.join(', ')}. Klik barang di katalog di bawah.</p>`
+        : '';
+
+    // Katalog: semua SKU terbuka, stok rak + gudang, harga quote pesanan
+    const catalog = this.game.unlocked.map((p) => {
+      const stock = (s.inventory.shelf[p.sku] ?? 0) + (s.inventory.warehouse[p.sku] ?? 0);
+      const have = checkout[p.sku] ?? 0;
+      const need = cust.order[p.sku] ?? 0;
+      const cap = need + 1; // boleh 1 lebih supaya kelebihan terlihat & bisa dikeluarkan
+      const outOfStock = stock < 1;
+      const full = have >= cap;
+      const price = cust.quote[p.sku] ?? s.prices[p.sku];
+      const btnLabel = outOfStock ? 'Stok habis' : full ? 'Sudah cukup' : '+ Tambah';
+      return `<div class="product serve-row" draggable="${!outOfStock && !full}" data-serve-sku="${p.sku}">
+        <div class="emoji">${p.icon}</div>
+        <div class="name"><b>${p.name}</b><br><small>Stok ${stock} (rak ${s.inventory.shelf[p.sku] ?? 0} · gudang ${s.inventory.warehouse[p.sku] ?? 0}) · ${fmtRp(price)}${need > 0 ? ` · pesan ×${need}` : ''}</small></div>
+        <button class="serve-add" data-serve-add="${p.sku}" ${outOfStock || full ? 'disabled' : ''}>${btnLabel}</button>
+      </div>`;
+    }).join('');
+
+    const carrySkus = Object.keys(s.inventory.carry);
+    const carryMatch = carrySkus.some((sku) => (cust.order[sku] ?? 0) > (checkout[sku] ?? 0));
+
+    this.open(this.header('Layani Pelanggan', `Pesanan · ${cust.name} & ${cust.petName}`) +
+      `<div class="tiny">Keranjang ${cust.name}</div>${basketLines}
+      <div class="itemline"><span><b>Total bayar</b></span><b style="font-size:20px">${fmtRp(total)}</b></div>
+      ${hint}
+      ${carryMatch ? `<button class="primary" data-action="serve-from-carry" style="width:100%;margin:8px 0">📥 Masukkan semua dari tangan (${carrySkus.map((sku) => `${PRODUCT_MAP[sku].icon}×${s.inventory.carry[sku]}`).join(' ')})</button>` : ''}
+      <p class="note" style="margin-top:6px">💡 Begitu keranjang cocok persis, otomatis terbayar — tanpa tombol bayar. Stok diambil dari rak dulu, lalu gudang otomatis.</p>
+      <div class="tiny" style="margin-top:10px">Katalog — klik / seret ke keranjang</div>
+      <div id="serve-basket-drop">${catalog}</div>`, false);
+
+    const afterAction = (res: { ok: boolean; error?: string; data?: unknown }): void => {
+      if (!res.ok) {
+        this.game.toast(res.error ?? 'Gagal.', 'bad');
+        return;
+      }
+      // Penjualan selesai otomatis → tutup panel (toast sudah dikirim game).
+      const done = (res.data as { completed?: boolean } | undefined)?.completed === true
+        || !this.game.frontCustomer || this.game.frontCustomer.state !== 'request';
+      if (done) this.close();
+      else this.showCheckout();
+    };
+
+    this.modal.querySelectorAll('[data-serve-add]').forEach((b) => {
+      b.addEventListener('click', (e) => {
+        e.stopPropagation();
+        afterAction(this.game.serveAdd((b as HTMLElement).dataset.serveAdd!));
       });
+    });
+    this.modal.querySelectorAll('[data-serve-remove]').forEach((b) => {
+      b.addEventListener('click', () => {
+        afterAction(this.game.serveRemove((b as HTMLElement).dataset.serveRemove!));
+      });
+    });
+    this.modal.querySelector('[data-action="serve-from-carry"]')?.addEventListener('click', () => {
+      afterAction(this.game.serveAddFromCarry());
+    });
+    // Seret (drag & drop) dari katalog ke keranjang: drop di mana saja di
+    // dalam panel layani akan memasukkan barang ke keranjang.
+    this.modal.querySelectorAll<HTMLElement>('.serve-row[draggable="true"]').forEach((row) => {
+      row.addEventListener('dragstart', (e) => {
+        e.dataTransfer?.setData('text/plain', row.dataset.serveSku ?? '');
+      });
+    });
+    // Drop target: area keranjang (bagian atas modal, di atas katalog)
+    this.modal.addEventListener('dragover', (e) => { e.preventDefault(); });
+    this.modal.addEventListener('drop', (e) => {
+      const sku = e.dataTransfer?.getData('text/plain');
+      if (sku) {
+        e.preventDefault();
+        afterAction(this.game.serveAdd(sku));
+      }
     });
   }
 

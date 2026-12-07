@@ -31,20 +31,22 @@ describe('DayCycle & retail flow', () => {
     const cashBefore = g.state.cash;
     const xpBefore = g.state.xp;
     const expectedTotal = Object.entries(order).reduce((sum, [sku, q]) => sum + q * cust!.quote[sku], 0);
-    // Ambil semua barang pesanan dari rak, letakkan di kasir
+    // Ambil semua barang pesanan dari rak, letakkan di kasir — penjualan
+    // selesai OTOMATIS di placeCheckout terakhir, tanpa completeSale manual
     for (const [sku, qty] of Object.entries(order)) {
       for (let i = 0; i < qty; i++) {
         expect(g.pickup(sku).ok).toBe(true);
         expect(g.placeCheckout(sku).ok).toBe(true);
       }
     }
-    const res = g.completeSale();
-    expect(res.ok).toBe(true);
+    expect(g.state.lifetime.sales).toBe(1);
     expect(g.state.cash).toBe(cashBefore + expectedTotal);
     expect(g.state.xp).toBe(xpBefore + 8);
-    expect(g.state.lifetime.sales).toBe(1);
     expect(g.state.dayStats.sales).toBe(1);
     expect(Object.keys(g.state.inventory.checkout).length).toBe(0);
+    // completeSale manual sesudahnya ditolak (sudah selesai, tidak dobel)
+    expect(g.completeSale().ok).toBe(false);
+    expect(g.state.cash).toBe(cashBefore + expectedTotal);
   });
 
   it('checkout salah / tidak lengkap ditolak tanpa mutasi', () => {

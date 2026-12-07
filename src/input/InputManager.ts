@@ -10,6 +10,7 @@ export interface InputCallbacks {
   onReturnItem: () => void;
   onLook: (dx: number, dy: number) => void;
   onMoveKey: (code: string, down: boolean) => void;
+  onWorldClick: (x: number, y: number) => void;
 }
 
 export class InputManager {
@@ -20,6 +21,9 @@ export class InputManager {
   private touchLook: { id: number; x: number; y: number } | null = null;
   // Drag-orbit fallback (bila pointer lock ditolak / tidak tersedia)
   private dragLook: { x: number; y: number } | null = null;
+  private clickStart: { x: number; y: number } | null = null;
+  // Ketuk singkat di layar sentuh (bukan drag lihat) = klik dunia
+  private tapStart: { id: number; x: number; y: number; t: number } | null = null;
 
   constructor(canvas: HTMLCanvasElement, cb: InputCallbacks) {
     this.canvas = canvas;
@@ -39,9 +43,11 @@ export class InputManager {
       }
     });
     // Drag orbit dengan mouse (tanpa pointer lock): klik-tahan lalu seret.
+    // Klik singkat (tanpa seret) = klik dunia — dipakai untuk klik pelanggan.
     canvas.addEventListener('mousedown', (e) => {
       if (this.context === 'gameplay' && !this.isTouch() && e.button === 0) {
         this.dragLook = { x: e.clientX, y: e.clientY };
+        this.clickStart = { x: e.clientX, y: e.clientY };
       }
     });
     document.addEventListener('mousemove', (e) => {
@@ -49,7 +55,14 @@ export class InputManager {
       this.cb.onLook((e.clientX - this.dragLook.x) * 1.5, (e.clientY - this.dragLook.y) * 1.5);
       this.dragLook = { x: e.clientX, y: e.clientY };
     });
-    document.addEventListener('mouseup', () => { this.dragLook = null; });
+    document.addEventListener('mouseup', (e) => {
+      if (this.clickStart && this.context === 'gameplay' && !this.pointerLocked) {
+        const moved = Math.hypot(e.clientX - this.clickStart.x, e.clientY - this.clickStart.y);
+        if (moved < 8) this.cb.onWorldClick(e.clientX, e.clientY);
+      }
+      this.clickStart = null;
+      this.dragLook = null;
+    });
     // Sentuhan: drag di kanan layar = lihat, joystick dikelola TouchControls
     canvas.addEventListener('touchstart', (e) => this.onTouchStart(e), { passive: false });
     canvas.addEventListener('touchmove', (e) => this.onTouchMove(e), { passive: false });
@@ -89,6 +102,7 @@ export class InputManager {
       // Sentuhan di separuh kanan layar = look
       if (t.clientX > window.innerWidth * 0.45 && !this.touchLook) {
         this.touchLook = { id: t.identifier, x: t.clientX, y: t.clientY };
+        this.tapStart = { id: t.identifier, x: t.clientX, y: t.clientY, t: performance.now() };
       }
     }
   }
@@ -108,7 +122,16 @@ export class InputManager {
     const tl = this.touchLook;
     if (!tl) return;
     for (const t of Array.from(e.changedTouches)) {
-      if (t.identifier === tl.id) this.touchLook = null;
+      if (t.identifier === tl.id) {
+        if (this.tapStart && this.tapStart.id === tl.id) {
+          const moved = Math.hypot(t.clientX - this.tapStart.x, t.clientY - this.tapStart.y);
+          if (moved < 12 && performance.now() - this.tapStart.t < 350) {
+            this.cb.onWorldClick(t.clientX, t.clientY);
+          }
+        }
+        this.tapStart = null;
+        this.touchLook = null;
+      }
     }
   }
 

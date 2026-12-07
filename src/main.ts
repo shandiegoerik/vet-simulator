@@ -149,6 +149,7 @@ menus.bindCommon();
 const hud = new HUD(game, {
   onOpenPhone: () => menus.showPhone('home'),
   onOpenCheckout: () => menus.showCheckout(),
+  onOpenServe: () => menus.showCheckout(),
   onOpenSettings: () => menus.showSettings(false),
   onInteract: () => doInteract(),
   onSelectSlot: (slot) => { hud.selectedSlot = slot; },
@@ -179,6 +180,14 @@ const input = new InputManager(canvas, {
     }
   },
   onLook: (dx, dy) => player.look(dx, dy, game.state.settings.sensitivity),
+  onWorldClick: (x, y) => {
+    if (context !== 'gameplay') return;
+    const custId = scene.pickCustomerAt(x, y, canvas);
+    if (!custId) return;
+    const cust = game.state.customers.find((c) => c.id === custId);
+    if (cust && cust.state === 'request') menus.showCheckout();
+    else if (cust) hud.toast(`${cust.name} sedang menunggu giliran.`);
+  },
   onMoveKey: (code, down) => {
     if (down) keyboardKeys.add(code);
     else keyboardKeys.delete(code);
@@ -241,7 +250,9 @@ function doInteract(): void {
       if (cust && cust.state === 'request' && selected) {
         const res = game.placeCheckout(selected);
         if (!res.ok) hud.toast(res.error, 'bad');
-        else hud.toast(`${selected} diletakkan di kasir.`, 'good');
+        else if ((res.data as { completed?: boolean } | undefined)?.completed) {
+          // Penjualan selesai otomatis — toast sudah dikirim game.
+        } else hud.toast(`${selected} diletakkan di kasir.`, 'good');
       } else {
         menus.showCheckout();
       }

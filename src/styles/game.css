@@ -128,3 +128,14 @@ label { display: block; margin: 8px 0; font-size: 13px; }
   #joystick { bottom: 60px; width: 96px; height: 96px; }
   #btn-touch-interact { bottom: 70px; }
 }
+
+/* ── Panel layani (aliran simpel) ── */
+@keyframes serve-pulse {
+  0%, 100% { box-shadow: 0 0 0 0 #eac17a99; }
+  50% { box-shadow: 0 0 0 7px #eac17a00; }
+}
+.serve-pulse { animation: serve-pulse 1.6s ease-in-out infinite; }
+.serve-row { cursor: grab; }
+.serve-row:active { cursor: grabbing; }
+.serve-add { min-height: 44px; min-width: 96px; padding: 10px 14px; }
+.itemline button { min-height: 44px; min-width: 44px; padding: 8px 12px; }

@@ -459,7 +459,87 @@ export class Game {
     if (have + 1 > need) return { ok: false, error: 'Pelanggan tidak memesan sebanyak itu.', code: 'OVER_ORDER' };
     transfer(st.inventory.carry, st.inventory.checkout, sku, 1);
     this.changed();
-    return { ok: true };
+    return this.maybeAutoComplete();
+  }
+
+  // ── Layani dari katalog (aliran simpel) ─────────────────────────────────
+  // Keranjang pelanggan = inventory.checkout (satu sumber kebenaran).
+  // Barang diambil dari rak dulu, lalu gudang otomatis bila rak kosong.
+  // Begitu keranjang cocok persis dengan pesanan, penjualan selesai
+  // OTOMATIS — tanpa tombol bayar terpisah.
+
+  /** Apakah keranjang cocok persis dengan pesanan pelanggan di kasir? */
+  private basketMatchesOrder(): boolean {
+    const cust = this.frontCustomer;
+    if (!cust || cust.state !== 'request') return false;
+    const orderSkus = Object.keys(cust.order);
+    const basketSkus = Object.keys(this.state.inventory.checkout);
+    if (orderSkus.length !== basketSkus.length) return false;
+    return orderSkus.every((sku) => (this.state.inventory.checkout[sku] ?? 0) === cust.order[sku]);
+  }
+
+  /**
+   * Bila keranjang cocok persis, selesaikan penjualan otomatis.
+   * Mengembalikan hasil completeSale bila selesai, atau { ok: true } bila
+   * belum cocok. Aman dipanggil berulang — completeSale menolak bila
+   * tidak ada pelanggan yang sedang request.
+   */
+  private maybeAutoComplete(): CommandResult {
+    if (!this.basketMatchesOrder()) return { ok: true, data: { completed: false } };
+    const res = this.completeSale();
+    if (res.ok) return { ok: true, data: { completed: true, total: (res.data as { total: number } | undefined)?.total } };
+    return res;
+  }
+
+  /** Tambah 1 unit ke keranjang pelanggan dari katalog (rak → gudang). */
+  serveAdd(sku: string): CommandResult {
+    const st = this.state;
+    const cust = this.frontCustomer;
+    if (!cust || cust.state !== 'request') return { ok: false, error: 'Belum ada pelanggan yang memesan.', code: 'NO_CUSTOMER' };
+    if (st.phase === 'REPORT') return { ok: false, error: 'Toko tutup, laporan sedang dibuka.', code: 'WRONG_PHASE' };
+    if (!PRODUCT_MAP[sku]) return { ok: false, error: 'Produk tidak dikenal.', code: 'BAD_SKU' };
+    const need = cust.order[sku] ?? 0;
+    const have = st.inventory.checkout[sku] ?? 0;
+    // Batas: kebutuhan + 1, supaya kelebihan masih bisa terjadi & terlihat
+    // (petunjuk "Kelebihan" + tombol keluarkan), tapi tidak bisa menumpuk.
+    if (have + 1 > need + 1) return { ok: false, error: 'Keranjang sudah berisi cukup untuk barang ini.', code: 'OVER_ORDER' };
+    const shelfQty = st.inventory.shelf[sku] ?? 0;
+    const whQty = st.inventory.warehouse[sku] ?? 0;
+    if (shelfQty < 1 && whQty < 1) return { ok: false, error: `${PRODUCT_MAP[sku].name} — stok habis.`, code: 'NO_STOCK' };
+    if (shelfQty >= 1) transfer(st.inventory.shelf, st.inventory.checkout, sku, 1);
+    else transfer(st.inventory.warehouse, st.inventory.checkout, sku, 1);
+    this.advanceTutorial('serve', sku);
+    this.changed();
+    return this.maybeAutoComplete();
+  }
+
+  /** Keluarkan 1 unit dari keranjang pelanggan (kembali ke rak/gudang). */
+  serveRemove(sku: string): CommandResult {
+    const st = this.state;
+    if ((st.inventory.checkout[sku] ?? 0) < 1) return { ok: false, error: 'Barang tidak ada di keranjang.', code: 'NOT_FOUND' };
+    const res = this.returnItem(sku, 'checkout');
+    if (!res.ok) return res;
+    // Mengeluarkan kelebihan bisa membuat keranjang jadi cocok persis.
+    return this.maybeAutoComplete();
+  }
+
+  /** Pindahkan semua barang di tangan yang cocok dengan pesanan ke keranjang. */
+  serveAddFromCarry(): CommandResult {
+    const st = this.state;
+    const cust = this.frontCustomer;
+    if (!cust || cust.state !== 'request') return { ok: false, error: 'Belum ada pelanggan yang memesan.', code: 'NO_CUSTOMER' };
+    let moved = 0;
+    for (const sku of Object.keys({ ...st.inventory.carry })) {
+      const need = cust.order[sku] ?? 0;
+      const have = st.inventory.checkout[sku] ?? 0;
+      const canTake = Math.min(st.inventory.carry[sku] ?? 0, Math.max(0, need - have));
+      for (let i = 0; i < canTake; i++) {
+        if (transfer(st.inventory.carry, st.inventory.checkout, sku, 1)) moved += 1;
+      }
+    }
+    if (moved === 0) return { ok: false, error: 'Tidak ada barang di tangan yang cocok dengan pesanan.', code: 'NOTHING_TO_MOVE' };
+    this.changed();
+    return this.maybeAutoComplete();
   }
 
   /** Kembalikan 1 unit dari checkout/keranjang ke rak (atau gudang bila penuh). */
@@ -665,7 +745,7 @@ export class Game {
     const t = this.state.tutorial;
     if (t.complete) return;
     const steps: Array<{ action: string; sku?: string }> = [
-      { action: 'pickup', sku: 'CAT_DRY' },
+      { action: 'serve', sku: 'CAT_DRY' },
       { action: 'sale' },
       { action: 'order' },
       { action: 'receive' },
@@ -673,7 +753,10 @@ export class Game {
     ];
     const cur = steps[t.step];
     if (!cur) { t.complete = true; return; }
-    if (cur.action === action && (!cur.sku || cur.sku === sku)) {
+    // 'serve' juga terpenuhi lewat jalur lama (ambil dari rak) — keduanya
+    // sama-sama mengisi keranjang pelanggan.
+    const actionOk = cur.action === action || (cur.action === 'serve' && action === 'pickup');
+    if (actionOk && (!cur.sku || cur.sku === sku)) {
       t.step += 1;
       if (t.step >= steps.length) t.complete = true;
     }

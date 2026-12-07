@@ -535,6 +535,7 @@ export class ShopScene {
         this.npcMeshes.set(c.id, g);
         this.npcGroup.add(g);
       }
+      g.userData.customerId = c.id;
       g.position.set(c.x, 0, c.z);
       g.rotation.y = c.yaw;
       // Animasi jalan: goyang ringan
@@ -575,6 +576,24 @@ export class ShopScene {
     label.scale.set(1.3, 0.3, 1);
     g.add(body, head, hair, legL, legR, armL, armR, label);
     return g;
+  }
+
+  /** Raycast klik/ketuk pada pelanggan 3D → id pelanggan atau null. */
+  pickCustomerAt(clientX: number, clientY: number, canvas: HTMLCanvasElement): string | null {
+    const rect = canvas.getBoundingClientRect();
+    const nx = ((clientX - rect.left) / rect.width) * 2 - 1;
+    const ny = -((clientY - rect.top) / rect.height) * 2 + 1;
+    const ray = new THREE.Raycaster();
+    ray.setFromCamera(new THREE.Vector2(nx, ny), this.camera);
+    const hits = ray.intersectObjects(this.npcGroup.children, true);
+    for (const h of hits) {
+      let o: THREE.Object3D | null = h.object;
+      while (o) {
+        if (typeof o.userData.customerId === 'string') return o.userData.customerId as string;
+        o = o.parent;
+      }
+    }
+    return null;
   }
 
   render(): void {

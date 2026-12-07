@@ -51,6 +51,14 @@ Checklist per fase (gate pass/fail). Diperbarui tiap fase selesai.
 - **Gate: PASS** — typecheck bersih, Vitest 48/48 (1 tes spawn baru), build OK, e2e 17 lolos + 3 skip (Chromium + mobile-landscape), tanpa console error
 - Catatan: papan "PAW & CARE" di dinding belakang masih terpotong sebagian ("AW & CARE") dari sudut spawn — sudah ada sejak awal, bukan bagian perbaikan ini
 
+## Gameplay simpel — layani dari katalog, bayar otomatis (2026-12-07, atas permintaan Erik)
+- [x] Aliran baru: klik pelanggan di toko 3D / tombol **Layani** (berdenyut) di kartu pesanan → panel layani: keranjang di kiri, katalog di kanan. Klik barang di katalog (atau seret/drop ke keranjang, atau +/− per baris) untuk mengisi keranjang; stok diambil dari rak dulu, lalu gudang otomatis — tanpa jalan ke rak, tanpa batas tangan.
+- [x] Begitu keranjang cocok persis dengan pesanan, penjualan selesai OTOMATIS & langsung: kas + total (harga quote), COGS/XP +8/rep +0,5 sekali, pelanggan pergi, toast "+Rp X · +8 XP · Selesai", panel tertutup. Tanpa tombol "Terima Pembayaran". Panggilan berulang tidak menagih dobel.
+- [x] Kelebihan bisa terjadi (maks kebutuhan +1 / 1 barang tak dipesan): petunjuk inline "Kelebihan: … — klik ✕ / − untuk keluarkan", barang kembali ke rak/gudang tanpa hilang; mengeluarkan kelebihan bisa menyelesaikan penjualan. Stok 0 di rak+gudang → tombol "Stok habis" (disabled).
+- [x] Jalur lama tetap jalan sebagai opsi: ambil dari rak (E) → letakkan di kasir → juga otomatis selesai saat cocok; tombol "Masukkan semua dari tangan" di panel layani. Satu sumber kebenaran: keranjang = inventory.checkout. Skema save tidak berubah (save lama kompatibel).
+- [x] Tutorial Hari 1 & hint HUD diperbarui ke aliran baru ("Klik pelanggan / tombol Layani → klik barang di katalog → otomatis terbayar"); panel layani responsif, tombol ≥44px, bisa dipakai di mobile landscape.
+- **Gate: PASS** — typecheck bersih, Vitest 56/56 (8 baru di tests/serve.test.ts, stabil 6× run), build OK (JS gzip 147,6 KB), e2e 19 lolos + 3 skip (Chromium + mobile-landscape; termasuk tes aliran baru via klik UI katalog → auto-bayar, tanpa console error). Screenshot panel layani terverifikasi terbaca. Bug nyata diperbaiki: tombol Layani sempat tidak bisa diklik karena kartu pesanan dibangun ulang tiap detik (kesabaran) — sekarang hanya dibangun ulang bila pesanan berubah, kesabaran diperbarui di tempat.
+
 ## P3 — Grooming L3–4 — BELUM DIMULAI
 ## P4 — Klinik L5–6 — BELUM DIMULAI
 ## P5 — L7–10 — BELUM DIMULAI

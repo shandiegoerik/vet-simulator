@@ -24,7 +24,7 @@ test('judul tampil, new game masuk ke toko 3D', async ({ page }) => {
   expect(hasGl).toBe(true);
 });
 
-test('alur retail: buka toko → pelanggan → checkout → kas bertambah', async ({ page }) => {
+test('alur retail baru: buka toko → pelanggan → Layani → klik katalog → otomatis terbayar', async ({ page }) => {
   await page.click('#btn-newgame');
   await page.click('#btn-confirm-new');
   // Buka toko lewat sim (klik pintu butuh pointer lock; pakai command langsung)
@@ -33,7 +33,7 @@ test('alur retail: buka toko → pelanggan → checkout → kas bertambah', asyn
     v.game.openShop();
   });
   await expect(page.locator('#hud-phase')).toContainText('Buka');
-  // Majukan sim 120 detik nyata (1 dtk = 1 menit sim) — tunggu pelanggan di kasir
+  // Majukan sim — tunggu pelanggan di kasir
   await page.waitForFunction(
     () => {
       const v = (window as unknown as { __vet: { game: { frontCustomer: { state: string } | null } } }).__vet;
@@ -42,14 +42,51 @@ test('alur retail: buka toko → pelanggan → checkout → kas bertambah', asyn
     { timeout: 30000 },
   );
   await expect(page.locator('#order-card')).toBeVisible();
-  // Selesaikan pesanan lewat command (jalan pintas sim; UI kasir diverifikasi terpisah)
+  await expect(page.locator('#btn-serve')).toBeVisible();
+  // Buka panel layani lewat tombol di kartu pesanan
+  await page.click('#btn-serve');
+  await expect(page.locator('#modal')).toContainText('Layani Pelanggan');
+  await expect(page.locator('#modal')).toContainText('Katalog');
+  await page.screenshot({ path: 'test-results/serve-panel.png' });
+  // Klik barang di katalog sesuai pesanan — tanpa tombol bayar
+  const order = await page.evaluate(() => {
+    const v = (window as unknown as { __vet: { game: { frontCustomer: { order: Record<string, number> } | null } } }).__vet;
+    return v.game.frontCustomer!.order;
+  });
+  for (const [sku, qty] of Object.entries(order)) {
+    for (let i = 0; i < qty; i++) {
+      await page.locator(`[data-serve-add="${sku}"]`).first().click();
+    }
+  }
+  // Penjualan selesai otomatis: modal tertutup, kas bertambah, +8 XP
+  await expect(page.locator('#modal')).not.toBeVisible();
+  const cash = await page.locator('#hud-cash').textContent();
+  expect(cash).not.toBe('Rp 1.000.000');
+  await expect(page.locator('#hud-xp')).toContainText('8 / 120 XP');
+  await expect(page.locator('#order-card')).toBeHidden();
+});
+
+test('jalur lama tetap jalan: pickup → kasir otomatis selesai tanpa completeSale', async ({ page }) => {
+  await page.click('#btn-newgame');
+  await page.click('#btn-confirm-new');
+  await page.evaluate(() => {
+    const v = (window as unknown as { __vet: { game: { openShop: () => unknown } } }).__vet;
+    v.game.openShop();
+  });
+  await page.waitForFunction(
+    () => {
+      const v = (window as unknown as { __vet: { game: { frontCustomer: { state: string } | null } } }).__vet;
+      return v.game.frontCustomer?.state === 'request';
+    },
+    { timeout: 30000 },
+  );
   const result = await page.evaluate(() => {
     const v = (window as unknown as {
       __vet: { game: {
         frontCustomer: { order: Record<string, number> } | null;
         pickup: (s: string) => { ok: boolean };
         placeCheckout: (s: string) => { ok: boolean };
-        completeSale: () => { ok: boolean; data?: { total: number } };
+        state: { lifetime: { sales: number } };
       } };
     }).__vet;
     const order = v.game.frontCustomer!.order;
@@ -59,15 +96,13 @@ test('alur retail: buka toko → pelanggan → checkout → kas bertambah', asyn
         if (!v.game.placeCheckout(sku).ok) return { ok: false, step: 'place ' + sku };
       }
     }
-    return v.game.completeSale();
+    return { ok: v.game.state.lifetime.sales === 1 };
   });
   expect(result.ok).toBe(true);
-  const cash = await page.locator('#hud-cash').textContent();
-  expect(cash).not.toBe('Rp 1.000.000');
   await expect(page.locator('#hud-xp')).toContainText('8 / 120 XP');
 });
 
-test('kasir modal terbuka dan menampilkan pesanan', async ({ page }) => {
+test('panel layani terbuka: keranjang + katalog, tanpa tombol bayar', async ({ page }) => {
   await page.click('#btn-newgame');
   await page.click('#btn-confirm-new');
   await page.evaluate(() => {
@@ -82,11 +117,13 @@ test('kasir modal terbuka dan menampilkan pesanan', async ({ page }) => {
     { timeout: 30000 },
   );
   await page.click('#btn-checkout');
-  await expect(page.locator('#modal')).toContainText('Kasir');
+  await expect(page.locator('#modal')).toContainText('Layani Pelanggan');
   await expect(page.locator('#modal')).toContainText('Total bayar');
-  // Tombol bayar disabled sampai pesanan lengkap
-  const btn = page.locator('[data-action="complete-sale"]');
-  await expect(btn).toBeDisabled();
+  await expect(page.locator('#modal')).toContainText('otomatis terbayar');
+  // Tidak ada lagi tombol bayar terpisah
+  await expect(page.locator('[data-action="complete-sale"]')).toHaveCount(0);
+  // Katalog menampilkan tombol tambah
+  await expect(page.locator('.serve-add').first()).toBeVisible();
   await page.keyboard.press('Escape');
 });
 
