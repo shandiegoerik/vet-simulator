@@ -73,6 +73,25 @@ export function validateSave(data: unknown): { ok: true; save: SaveV1 } | { ok: 
     ids.add(c.id);
     if (!CUSTOMER_STATES.has(c.state as string) || !isStock(c.order) || !isStock(c.quote))
       return { ok: false, error: 'State pelanggan tidak valid' };
+    // npcId pelanggan bernama: bila ada harus string; ID asing dibuang saat load.
+    if (c.npcId !== undefined && typeof c.npcId !== 'string')
+      return { ok: false, error: 'ID NPC pelanggan tidak valid' };
+  }
+  // Status NPC: opsional (save lama tidak punya). Bila ada harus objek
+  // dengan tipe yang benar; nilai asing dibersihkan saat load, bukan di sini.
+  if (d.npc !== undefined) {
+    const n = d.npc as Record<string, unknown>;
+    if (typeof n !== 'object' || n === null || Array.isArray(n))
+      return { ok: false, error: 'Status NPC tidak valid' };
+    if (!Array.isArray(n.hired) || !n.hired.every((x) => typeof x === 'string'))
+      return { ok: false, error: 'Staf direkrut tidak valid' };
+    if (!Array.isArray(n.questClaimed) || !n.questClaimed.every((x) => typeof x === 'string'))
+      return { ok: false, error: 'Quest diklaim tidak valid' };
+    for (const k of ['staffPaidDay', 'quests', 'friendship', 'flags'] as const) {
+      const v = n[k];
+      if (v !== undefined && (typeof v !== 'object' || v === null || Array.isArray(v)))
+        return { ok: false, error: `Status NPC (${k}) tidak valid` };
+    }
   }
   if (!Array.isArray(d.ledger)) return { ok: false, error: 'Buku kas tidak valid' };
   if (typeof d.settings !== 'object' || d.settings === null)

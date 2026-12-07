@@ -1,0 +1,761 @@
+[
+  {
+    "id": "diego",
+    "name": "Abang Diego",
+    "role": "Owner / pemain",
+    "kind": "player",
+    "unlockLevel": 1,
+    "requiredRoom": "retail",
+    "anchorId": "player_spawn",
+    "spawnTrigger": "new_game",
+    "requiresHire": false,
+    "dailyWage": 0,
+    "personality": "Ramah, ambisius",
+    "ability": "player_control",
+    "portrait": "assets/npc/portraits/diego.webp",
+    "model": "assets/npc/models/diego.glb",
+    "visual": {
+      "outfitColor": "#334155",
+      "accessory": "apron"
+    },
+    "schedule": null,
+    "dialogue": {
+      "greeting": "Hari ini kita mulai dari toko kecil dulu!",
+      "busy": "Sebentar ya, aku sedang menyelesaikan pekerjaan.",
+      "locked": "Tersedia mulai level 1."
+    },
+    "quest": {
+      "id": "quest_diego_01",
+      "title": "Selesaikan transaksi pertama.",
+      "event": "SALE_COMPLETED",
+      "target": 1,
+      "rewardXP": 0,
+      "repeatable": false,
+      "filter": {},
+      "status": "mvp"
+    }
+  },
+  {
+    "id": "hanun",
+    "name": "drh. Hanun",
+    "role": "Dokter hewan pertama",
+    "kind": "staff",
+    "unlockLevel": 5,
+    "requiredRoom": "clinic",
+    "anchorId": "consult_station",
+    "spawnTrigger": "hired_on_shift",
+    "requiresHire": true,
+    "dailyWage": 60000,
+    "personality": "Lembut, teliti",
+    "ability": "consultation",
+    "portrait": "assets/npc/portraits/hanun.webp",
+    "model": "assets/npc/models/hanun.glb",
+    "visual": {
+      "outfitColor": "#e7e5ed",
+      "accessory": "hijab"
+    },
+    "schedule": {
+      "start": "08:00",
+      "end": "18:00"
+    },
+    "dialogue": {
+      "greeting": "Bang Diego, ruang konsultasinya sudah siap?",
+      "busy": "Sebentar ya, aku sedang menyelesaikan pekerjaan.",
+      "locked": "Tersedia mulai level 5."
+    },
+    "quest": {
+      "id": "quest_hanun_01",
+      "title": "Selesaikan 3 konsultasi fiktif.",
+      "event": "CLINIC_VISIT_COMPLETED",
+      "target": 3,
+      "rewardXP": 25,
+      "repeatable": false,
+      "filter": {},
+      "status": "future"
+    }
+  },
+  {
+    "id": "raka",
+    "name": "Raka",
+    "role": "Asisten toko",
+    "kind": "staff",
+    "unlockLevel": 2,
+    "requiredRoom": "retail",
+    "anchorId": "restock_station",
+    "spawnTrigger": "hired_on_shift",
+    "requiresHire": true,
+    "dailyWage": 25000,
+    "personality": "Rajin, santai",
+    "ability": "restock",
+    "portrait": "assets/npc/portraits/raka.webp",
+    "model": "assets/npc/models/raka.glb",
+    "visual": {
+      "outfitColor": "#59764d",
+      "accessory": "cap"
+    },
+    "schedule": {
+      "start": "08:00",
+      "end": "18:00"
+    },
+    "dialogue": {
+      "greeting": "Rak kosong? Aku bantu isi, Bang.",
+      "busy": "Sebentar ya, aku sedang menyelesaikan pekerjaan.",
+      "locked": "Tersedia mulai level 2."
+    },
+    "quest": {
+      "id": "quest_raka_01",
+      "title": "Isi ulang 12 unit stok.",
+      "event": "STOCK_RESTOCKED",
+      "target": 12,
+      "rewardXP": 16,
+      "repeatable": false,
+      "filter": {},
+      "status": "mvp"
+    }
+  },
+  {
+    "id": "sinta",
+    "name": "Sinta",
+    "role": "Groomer",
+    "kind": "staff",
+    "unlockLevel": 3,
+    "requiredRoom": "grooming",
+    "anchorId": "groom_station",
+    "spawnTrigger": "hired_on_shift",
+    "requiresHire": true,
+    "dailyWage": 40000,
+    "personality": "Sabar, kreatif",
+    "ability": "grooming",
+    "portrait": "assets/npc/portraits/sinta.webp",
+    "model": "assets/npc/models/sinta.glb",
+    "visual": {
+      "outfitColor": "#d97e97",
+      "accessory": "bun"
+    },
+    "schedule": {
+      "start": "08:00",
+      "end": "18:00"
+    },
+    "dialogue": {
+      "greeting": "Kita bikin pelanggan kecil ini nyaman dulu.",
+      "busy": "Sebentar ya, aku sedang menyelesaikan pekerjaan.",
+      "locked": "Tersedia mulai level 3."
+    },
+    "quest": {
+      "id": "quest_sinta_01",
+      "title": "Selesaikan 3 sesi grooming.",
+      "event": "GROOMING_COMPLETED",
+      "target": 3,
+      "rewardXP": 18,
+      "repeatable": false,
+      "filter": {},
+      "status": "future"
+    }
+  },
+  {
+    "id": "budi",
+    "name": "Budi",
+    "role": "Supplier / kurir",
+    "kind": "external",
+    "unlockLevel": 1,
+    "requiredRoom": "exterior",
+    "anchorId": "delivery_point",
+    "spawnTrigger": "delivery_ready",
+    "requiresHire": false,
+    "dailyWage": 0,
+    "personality": "Cekatan, humoris",
+    "ability": "delivery",
+    "portrait": "assets/npc/portraits/budi.webp",
+    "model": "assets/npc/models/budi.glb",
+    "visual": {
+      "outfitColor": "#396ba5",
+      "accessory": "cap"
+    },
+    "schedule": null,
+    "dialogue": {
+      "greeting": "Paket stok datang, Bang!",
+      "busy": "Sebentar ya, aku sedang menyelesaikan pekerjaan.",
+      "locked": "Tersedia mulai level 1."
+    },
+    "quest": {
+      "id": "quest_budi_01",
+      "title": "Terima 2 pengiriman.",
+      "event": "DELIVERY_RECEIVED",
+      "target": 2,
+      "rewardXP": 8,
+      "repeatable": false,
+      "filter": {},
+      "status": "mvp"
+    }
+  },
+  {
+    "id": "nila",
+    "name": "Nila",
+    "role": "Kasir",
+    "kind": "staff",
+    "unlockLevel": 2,
+    "requiredRoom": "retail",
+    "anchorId": "cashier_station",
+    "spawnTrigger": "hired_on_shift",
+    "requiresHire": true,
+    "dailyWage": 25000,
+    "personality": "Ceria, rapi",
+    "ability": "checkout",
+    "portrait": "assets/npc/portraits/nila.webp",
+    "model": "assets/npc/models/nila.glb",
+    "visual": {
+      "outfitColor": "#555e89",
+      "accessory": "bob"
+    },
+    "schedule": {
+      "start": "08:00",
+      "end": "18:00"
+    },
+    "dialogue": {
+      "greeting": "Antrean aman, Bang.",
+      "busy": "Sebentar ya, aku sedang menyelesaikan pekerjaan.",
+      "locked": "Tersedia mulai level 2."
+    },
+    "quest": {
+      "id": "quest_nila_01",
+      "title": "Selesaikan 5 transaksi.",
+      "event": "SALE_COMPLETED",
+      "target": 5,
+      "rewardXP": 16,
+      "repeatable": false,
+      "filter": {},
+      "status": "mvp"
+    }
+  },
+  {
+    "id": "fajar",
+    "name": "Fajar",
+    "role": "Analis lab",
+    "kind": "staff",
+    "unlockLevel": 7,
+    "requiredRoom": "lab",
+    "anchorId": "lab_station",
+    "spawnTrigger": "hired_on_shift",
+    "requiresHire": true,
+    "dailyWage": 55000,
+    "personality": "Analitis, tenang",
+    "ability": "lab",
+    "portrait": "assets/npc/portraits/fajar.webp",
+    "model": "assets/npc/models/fajar.glb",
+    "visual": {
+      "outfitColor": "#dce6ef",
+      "accessory": "glasses"
+    },
+    "schedule": {
+      "start": "08:00",
+      "end": "18:00"
+    },
+    "dialogue": {
+      "greeting": "Hasil simulasi lab sudah tersedia.",
+      "busy": "Sebentar ya, aku sedang menyelesaikan pekerjaan.",
+      "locked": "Tersedia mulai level 7."
+    },
+    "quest": {
+      "id": "quest_fajar_01",
+      "title": "Selesaikan 3 layanan lab fiktif.",
+      "event": "LAB_COMPLETED",
+      "target": 3,
+      "rewardXP": 25,
+      "repeatable": false,
+      "filter": {},
+      "status": "future"
+    }
+  },
+  {
+    "id": "lala",
+    "name": "Lala",
+    "role": "Pet sitter",
+    "kind": "staff",
+    "unlockLevel": 4,
+    "requiredRoom": "daycare",
+    "anchorId": "daycare_station",
+    "spawnTrigger": "hired_on_shift",
+    "requiresHire": true,
+    "dailyWage": 35000,
+    "personality": "Perhatian, aktif",
+    "ability": "daycare",
+    "portrait": "assets/npc/portraits/lala.webp",
+    "model": "assets/npc/models/lala.glb",
+    "visual": {
+      "outfitColor": "#9684c2",
+      "accessory": "cap"
+    },
+    "schedule": {
+      "start": "08:00",
+      "end": "18:00"
+    },
+    "dialogue": {
+      "greeting": "Semua tamu hotel sudah nyaman.",
+      "busy": "Sebentar ya, aku sedang menyelesaikan pekerjaan.",
+      "locked": "Tersedia mulai level 4."
+    },
+    "quest": {
+      "id": "quest_lala_01",
+      "title": "Selesaikan 3 layanan penitipan.",
+      "event": "DAYCARE_COMPLETED",
+      "target": 3,
+      "rewardXP": 18,
+      "repeatable": false,
+      "filter": {},
+      "status": "future"
+    }
+  },
+  {
+    "id": "doni",
+    "name": "Doni",
+    "role": "Teknisi & maintenance",
+    "kind": "external",
+    "unlockLevel": 3,
+    "requiredRoom": "exterior",
+    "anchorId": "service_point",
+    "spawnTrigger": "maintenance_requested",
+    "requiresHire": false,
+    "dailyWage": 0,
+    "personality": "Praktis, tangkas",
+    "ability": "maintenance",
+    "portrait": "assets/npc/portraits/doni.webp",
+    "model": "assets/npc/models/doni.glb",
+    "visual": {
+      "outfitColor": "#415f9d",
+      "accessory": "cap"
+    },
+    "schedule": null,
+    "dialogue": {
+      "greeting": "Ada alat yang perlu diperiksa?",
+      "busy": "Sebentar ya, aku sedang menyelesaikan pekerjaan.",
+      "locked": "Tersedia mulai level 3."
+    },
+    "quest": {
+      "id": "quest_doni_01",
+      "title": "Pulihkan kondisi 1 peralatan.",
+      "event": "MAINTENANCE_COMPLETED",
+      "target": 1,
+      "rewardXP": 10,
+      "repeatable": false,
+      "filter": {},
+      "status": "future"
+    }
+  },
+  {
+    "id": "rini",
+    "name": "Ibu Rini",
+    "role": "Pemasok pakan lokal",
+    "kind": "external",
+    "unlockLevel": 1,
+    "requiredRoom": "exterior",
+    "anchorId": "supplier_point",
+    "spawnTrigger": "supplier_offer_active",
+    "requiresHire": false,
+    "dailyWage": 0,
+    "personality": "Hangat, jago dagang",
+    "ability": "supplier_offer",
+    "portrait": "assets/npc/portraits/rini.webp",
+    "model": "assets/npc/models/rini.glb",
+    "visual": {
+      "outfitColor": "#b97b80",
+      "accessory": "glasses"
+    },
+    "schedule": null,
+    "dialogue": {
+      "greeting": "Hari ini ada promo pakan lokal!",
+      "busy": "Sebentar ya, aku sedang menyelesaikan pekerjaan.",
+      "locked": "Tersedia mulai level 1."
+    },
+    "quest": {
+      "id": "quest_rini_01",
+      "title": "Beli 5 unit melalui penawaran supplier.",
+      "event": "SUPPLIER_PURCHASED",
+      "target": 5,
+      "rewardXP": 8,
+      "repeatable": false,
+      "filter": {},
+      "status": "mvp"
+    }
+  },
+  {
+    "id": "tono",
+    "name": "Pak Tono",
+    "role": "Satpam",
+    "kind": "staff",
+    "unlockLevel": 6,
+    "requiredRoom": "exterior",
+    "anchorId": "security_station",
+    "spawnTrigger": "hired_on_shift",
+    "requiresHire": true,
+    "dailyWage": 30000,
+    "personality": "Tegas, ramah",
+    "ability": "security",
+    "portrait": "assets/npc/portraits/tono.webp",
+    "model": "assets/npc/models/tono.glb",
+    "visual": {
+      "outfitColor": "#35445d",
+      "accessory": "cap"
+    },
+    "schedule": {
+      "start": "08:00",
+      "end": "18:00"
+    },
+    "dialogue": {
+      "greeting": "Area depan aman, Bang.",
+      "busy": "Sebentar ya, aku sedang menyelesaikan pekerjaan.",
+      "locked": "Tersedia mulai level 6."
+    },
+    "quest": {
+      "id": "quest_tono_01",
+      "title": "Selesaikan satu hari operasional.",
+      "event": "DAY_ENDED",
+      "target": 1,
+      "rewardXP": 8,
+      "repeatable": false,
+      "filter": {},
+      "status": "future"
+    }
+  },
+  {
+    "id": "maya",
+    "name": "Maya",
+    "role": "Perawat hewan",
+    "kind": "staff",
+    "unlockLevel": 5,
+    "requiredRoom": "clinic",
+    "anchorId": "care_station",
+    "spawnTrigger": "hired_on_shift",
+    "requiresHire": true,
+    "dailyWage": 40000,
+    "personality": "Sigap, disiplin",
+    "ability": "clinic_assist",
+    "portrait": "assets/npc/portraits/maya.webp",
+    "model": "assets/npc/models/maya.glb",
+    "visual": {
+      "outfitColor": "#a984cc",
+      "accessory": "bun"
+    },
+    "schedule": {
+      "start": "08:00",
+      "end": "18:00"
+    },
+    "dialogue": {
+      "greeting": "Aku bantu siapkan ruang pasien.",
+      "busy": "Sebentar ya, aku sedang menyelesaikan pekerjaan.",
+      "locked": "Tersedia mulai level 5."
+    },
+    "quest": {
+      "id": "quest_maya_01",
+      "title": "Selesaikan 3 kunjungan klinik fiktif.",
+      "event": "CLINIC_VISIT_COMPLETED",
+      "target": 3,
+      "rewardXP": 25,
+      "repeatable": false,
+      "filter": {},
+      "status": "future"
+    }
+  },
+  {
+    "id": "arga",
+    "name": "Arga",
+    "role": "Manajer operasional",
+    "kind": "staff",
+    "unlockLevel": 8,
+    "requiredRoom": "hospital",
+    "anchorId": "manager_station",
+    "spawnTrigger": "hired_on_shift",
+    "requiresHire": true,
+    "dailyWage": 65000,
+    "personality": "Rapi, strategis",
+    "ability": "daily_report",
+    "portrait": "assets/npc/portraits/arga.webp",
+    "model": "assets/npc/models/arga.glb",
+    "visual": {
+      "outfitColor": "#b8a49a",
+      "accessory": "glasses"
+    },
+    "schedule": {
+      "start": "08:00",
+      "end": "18:00"
+    },
+    "dialogue": {
+      "greeting": "Laporan operasional sudah siap.",
+      "busy": "Sebentar ya, aku sedang menyelesaikan pekerjaan.",
+      "locked": "Tersedia mulai level 8."
+    },
+    "quest": {
+      "id": "quest_arga_01",
+      "title": "Capai 10 layanan dalam satu hari.",
+      "event": "DAILY_SERVICE_TARGET",
+      "target": 10,
+      "rewardXP": 30,
+      "repeatable": false,
+      "filter": {},
+      "status": "future"
+    }
+  },
+  {
+    "id": "kevin",
+    "name": "Kevin",
+    "role": "Marketing & event",
+    "kind": "staff",
+    "unlockLevel": 4,
+    "requiredRoom": "retail",
+    "anchorId": "marketing_station",
+    "spawnTrigger": "hired_on_shift",
+    "requiresHire": true,
+    "dailyWage": 35000,
+    "personality": "Kreatif, ekstrovert",
+    "ability": "marketing",
+    "portrait": "assets/npc/portraits/kevin.webp",
+    "model": "assets/npc/models/kevin.glb",
+    "visual": {
+      "outfitColor": "#65856b",
+      "accessory": "cap"
+    },
+    "schedule": {
+      "start": "08:00",
+      "end": "18:00"
+    },
+    "dialogue": {
+      "greeting": "Mau bikin promo akhir pekan?",
+      "busy": "Sebentar ya, aku sedang menyelesaikan pekerjaan.",
+      "locked": "Tersedia mulai level 4."
+    },
+    "quest": {
+      "id": "quest_kevin_01",
+      "title": "Selesaikan 1 kampanye promo.",
+      "event": "CAMPAIGN_COMPLETED",
+      "target": 1,
+      "rewardXP": 15,
+      "repeatable": false,
+      "filter": {},
+      "status": "future"
+    }
+  },
+  {
+    "id": "wati",
+    "name": "Tante Wati",
+    "role": "Pelanggan loyal",
+    "kind": "customer",
+    "unlockLevel": 1,
+    "requiredRoom": "retail",
+    "anchorId": "customer_entry",
+    "spawnTrigger": "customer_queue_slot",
+    "requiresHire": false,
+    "dailyWage": 0,
+    "personality": "Cerewet, baik hati",
+    "ability": "retail_order",
+    "portrait": "assets/npc/portraits/wati.webp",
+    "model": "assets/npc/models/wati.glb",
+    "visual": {
+      "outfitColor": "#dd8ba2",
+      "accessory": "longhair"
+    },
+    "schedule": null,
+    "dialogue": {
+      "greeting": "Ada makanan favorit si Momo?",
+      "busy": "Sebentar ya, aku sedang menyelesaikan pekerjaan.",
+      "locked": "Tersedia mulai level 1."
+    },
+    "quest": {
+      "id": "quest_wati_01",
+      "title": "Selesaikan 3 transaksi Tante Wati.",
+      "event": "SALE_COMPLETED",
+      "target": 3,
+      "rewardXP": 15,
+      "repeatable": false,
+      "filter": {
+        "customerId": "wati"
+      },
+      "status": "mvp"
+    }
+  },
+  {
+    "id": "zidan",
+    "name": "Zidan",
+    "role": "Pelanggan remaja",
+    "kind": "customer",
+    "unlockLevel": 3,
+    "requiredRoom": "retail",
+    "anchorId": "customer_entry",
+    "spawnTrigger": "customer_queue_slot",
+    "requiresHire": false,
+    "dailyWage": 0,
+    "personality": "Penasaran, antusias",
+    "ability": "retail_order",
+    "portrait": "assets/npc/portraits/zidan.webp",
+    "model": "assets/npc/models/zidan.glb",
+    "visual": {
+      "outfitColor": "#8a9cc2",
+      "accessory": "cap"
+    },
+    "schedule": null,
+    "dialogue": {
+      "greeting": "Kak, ada aksesori buat peliharaanku?",
+      "busy": "Sebentar ya, aku sedang menyelesaikan pekerjaan.",
+      "locked": "Tersedia mulai level 3."
+    },
+    "quest": {
+      "id": "quest_zidan_01",
+      "title": "Selesaikan 1 permintaan aksesori.",
+      "event": "SALE_COMPLETED",
+      "target": 1,
+      "rewardXP": 10,
+      "repeatable": false,
+      "filter": {
+        "customerId": "zidan"
+      },
+      "status": "future"
+    }
+  },
+  {
+    "id": "melly",
+    "name": "Ibu Melly",
+    "role": "Pelanggan keluarga",
+    "kind": "customer",
+    "unlockLevel": 1,
+    "requiredRoom": "retail",
+    "anchorId": "customer_entry",
+    "spawnTrigger": "customer_queue_slot",
+    "requiresHire": false,
+    "dailyWage": 0,
+    "personality": "Ramah, perhatian",
+    "ability": "retail_order",
+    "portrait": "assets/npc/portraits/melly.webp",
+    "model": "assets/npc/models/melly.glb",
+    "visual": {
+      "outfitColor": "#c479a2",
+      "accessory": "longhair"
+    },
+    "schedule": null,
+    "dialogue": {
+      "greeting": "Boleh minta bantuan pilih kebutuhan hewan?",
+      "busy": "Sebentar ya, aku sedang menyelesaikan pekerjaan.",
+      "locked": "Tersedia mulai level 1."
+    },
+    "quest": {
+      "id": "quest_melly_01",
+      "title": "Selesaikan 2 transaksi Ibu Melly.",
+      "event": "SALE_COMPLETED",
+      "target": 2,
+      "rewardXP": 10,
+      "repeatable": false,
+      "filter": {
+        "customerId": "melly"
+      },
+      "status": "mvp"
+    }
+  },
+  {
+    "id": "arif",
+    "name": "Pak Arif",
+    "role": "Investor / mitra",
+    "kind": "external",
+    "unlockLevel": 6,
+    "requiredRoom": "exterior",
+    "anchorId": "partner_point",
+    "spawnTrigger": "partnership_event",
+    "requiresHire": false,
+    "dailyWage": 0,
+    "personality": "Strategis, profesional",
+    "ability": "partnership",
+    "portrait": "assets/npc/portraits/arif.webp",
+    "model": "assets/npc/models/arif.glb",
+    "visual": {
+      "outfitColor": "#414b72",
+      "accessory": "suit"
+    },
+    "schedule": null,
+    "dialogue": {
+      "greeting": "Kita bahas peluang kerja sama, ya.",
+      "busy": "Sebentar ya, aku sedang menyelesaikan pekerjaan.",
+      "locked": "Tersedia mulai level 6."
+    },
+    "quest": {
+      "id": "quest_arif_01",
+      "title": "Selesaikan 1 event kemitraan.",
+      "event": "PARTNERSHIP_COMPLETED",
+      "target": 1,
+      "rewardXP": 20,
+      "repeatable": false,
+      "filter": {},
+      "status": "future"
+    }
+  },
+  {
+    "id": "dinda",
+    "name": "Dinda",
+    "role": "Relawan adopsi",
+    "kind": "external",
+    "unlockLevel": 4,
+    "requiredRoom": "exterior",
+    "anchorId": "event_point",
+    "spawnTrigger": "adoption_event",
+    "requiresHire": false,
+    "dailyWage": 0,
+    "personality": "Empatik, bersemangat",
+    "ability": "adoption",
+    "portrait": "assets/npc/portraits/dinda.webp",
+    "model": "assets/npc/models/dinda.glb",
+    "visual": {
+      "outfitColor": "#d9b49f",
+      "accessory": "glasses"
+    },
+    "schedule": null,
+    "dialogue": {
+      "greeting": "Yuk, bikin acara adopsi yang nyaman.",
+      "busy": "Sebentar ya, aku sedang menyelesaikan pekerjaan.",
+      "locked": "Tersedia mulai level 4."
+    },
+    "quest": {
+      "id": "quest_dinda_01",
+      "title": "Selesaikan 1 event adopsi.",
+      "event": "ADOPTION_EVENT_COMPLETED",
+      "target": 1,
+      "rewardXP": 20,
+      "repeatable": false,
+      "filter": {},
+      "status": "future"
+    }
+  },
+  {
+    "id": "rio",
+    "name": "drh. Rio",
+    "role": "Dokter hewan senior",
+    "kind": "staff",
+    "unlockLevel": 7,
+    "requiredRoom": "lab",
+    "anchorId": "senior_vet_station",
+    "spawnTrigger": "hired_on_shift",
+    "requiresHire": true,
+    "dailyWage": 80000,
+    "personality": "Tenang, profesional",
+    "ability": "referral",
+    "portrait": "assets/npc/portraits/rio.webp",
+    "model": "assets/npc/models/rio.glb",
+    "visual": {
+      "outfitColor": "#d4d6e6",
+      "accessory": "glasses"
+    },
+    "schedule": {
+      "start": "08:00",
+      "end": "18:00"
+    },
+    "dialogue": {
+      "greeting": "Kasus lanjutan biar tim dokter yang tangani.",
+      "busy": "Sebentar ya, aku sedang menyelesaikan pekerjaan.",
+      "locked": "Tersedia mulai level 7."
+    },
+    "quest": {
+      "id": "quest_rio_01",
+      "title": "Selesaikan 3 rujukan fiktif.",
+      "event": "REFERRAL_COMPLETED",
+      "target": 3,
+      "rewardXP": 25,
+      "repeatable": false,
+      "filter": {},
+      "status": "future"
+    }
+  }
+]

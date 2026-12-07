@@ -15,6 +15,26 @@ export interface Interactable {
 
 export const SHOP = { minX: -4, maxX: 4, minZ: -5, maxZ: 5 };
 
+/**
+ * Daftar collider toko — SATU sumber kebenaran untuk fisika pemain, kamera,
+ * dan validasi anchor NPC (NpcSim.resolveAnchor). Nilai-nilai ini sama
+ * dengan yang dulu di-push di buildShelf/buildCounter/lockedDoor/
+ * buildWarehouse; jangan ubah satu sisi saja.
+ * Rak A (-3,55;-1,5), B (-1,6;-4,55), C (1,6;-4,55), X (3,55;-1,5);
+ * kasir (2,6; 2,4); pintu Grooming (3,95;-2,2) & Klinik (3,95; 0,4);
+ * gudang (-3,5;-4,5).
+ */
+export const SHOP_COLLIDERS: Collider[] = [
+  { minX: -3.95, maxX: -3.15, minZ: -2.8, maxZ: -0.2, top: 2.0 }, // Rak A
+  { minX: -2.9, maxX: -0.3, minZ: -4.95, maxZ: -4.15, top: 2.0 }, // Rak B
+  { minX: 0.3, maxX: 2.9, minZ: -4.95, maxZ: -4.15, top: 2.0 }, // Rak C
+  { minX: 3.15, maxX: 3.95, minZ: -2.8, maxZ: -0.2, top: 2.0 }, // Rak X
+  { minX: 1.5, maxX: 3.7, minZ: 1.7, maxZ: 3.1, top: 1.1 }, // Kasir
+  { minX: 3.8, maxX: 4.1, minZ: -2.9, maxZ: -1.5, top: 2.3 }, // Pintu Grooming
+  { minX: 3.8, maxX: 4.1, minZ: -0.3, maxZ: 1.1, top: 2.3 }, // Pintu Klinik
+  { minX: -4, maxX: -2.9, minZ: -5, maxZ: -3.9, top: 1.6 }, // Gudang
+];
+
 const SAGE = 0x759c85;
 const INK = 0x213b34;
 const GOLD = 0xeac17a;
@@ -26,11 +46,9 @@ export class ShopScene {
   renderer: THREE.WebGLRenderer;
   scene = new THREE.Scene();
   camera: THREE.PerspectiveCamera;
-  colliders: Collider[] = [];
+  colliders: Collider[] = [...SHOP_COLLIDERS];
   interactables: Interactable[] = [];
   private shelfGroups = new Map<string, THREE.Group>();
-  private npcGroup = new THREE.Group();
-  private npcMeshes = new Map<string, THREE.Group>();
   private deliveryGroup = new THREE.Group();
   private extraShelfGroup: THREE.Group | null = null;
   private catTail: THREE.Object3D | null = null;
@@ -40,6 +58,9 @@ export class ShopScene {
   private billboards: THREE.Sprite[] = [];
   /** Karakter pemain (TPP) + sendi untuk animasi jalan. */
   readonly playerGroup = new THREE.Group();
+  /** Model GLB pemain (diego.glb) bila berhasil dimuat — primitif tetap
+   *  fallback bila GLB gagal / tidak cocok. */
+  private playerGlb: THREE.Group | null = null;
   private playerLegL = new THREE.Group();
   private playerLegR = new THREE.Group();
   private playerArmL = new THREE.Group();
@@ -73,7 +94,6 @@ export class ShopScene {
     this.buildCat();
     this.buildSigns();
     this.buildPlayerCharacter();
-    this.scene.add(this.npcGroup);
     this.scene.add(this.deliveryGroup);
   }
 
@@ -204,14 +224,7 @@ export class ShopScene {
     const stock = new THREE.Group();
     g.add(stock);
     this.shelfGroups.set(id, stock);
-    // Collider + interactable (`top` = tinggi halangan untuk kamera:
-    // kamera boleh lewat di atas rak, tapi tidak menembus badannya)
-    const along = Math.abs(Math.sin(rotY)) > 0.5 ? 'x' : 'z';
-    if (along === 'x') {
-      this.colliders.push({ minX: x - 0.4, maxX: x + 0.4, minZ: z - 1.3, maxZ: z + 1.3, top: 2.0 });
-    } else {
-      this.colliders.push({ minX: x - 1.3, maxX: x + 1.3, minZ: z - 0.4, maxZ: z + 0.4, top: 2.0 });
-    }
+    // Collider rak sudah ada di SHOP_COLLIDERS (satu sumber kebenaran).
     const shelfLetter = id as 'A' | 'B' | 'C' | 'X';
     this.interactables.push({
       id: `shelf-${id}`, kind: 'shelf', shelf: shelfLetter,
@@ -252,7 +265,6 @@ export class ShopScene {
     g.position.set(2.6, 0, 2.4);
     g.rotation.y = -0.35;
     this.scene.add(g);
-    this.colliders.push({ minX: 1.5, maxX: 3.7, minZ: 1.7, maxZ: 3.1, top: 1.1 });
     this.interactables.push({
       id: 'counter', kind: 'counter', x: 2.2, z: 2.0,
       label: (s) => (s.activeOrderId ? 'Kasir · selesaikan pesanan' : 'Kasir · belum ada pesanan'),
@@ -299,7 +311,6 @@ export class ShopScene {
     g.position.set(x, 0, z);
     g.rotation.y = rotY;
     this.scene.add(g);
-    this.colliders.push({ minX: x - 0.15, maxX: x + 0.15, minZ: z - 0.7, maxZ: z + 0.7, top: 2.3 });
     this.interactables.push({
       id: kind, kind, x: x - 0.5, z,
       label: () => `${title} · terkunci — ${sub}`,
@@ -320,7 +331,6 @@ export class ShopScene {
     g.add(b1, b2, b3);
     g.position.set(-3.5, 0, -4.5);
     this.scene.add(g);
-    this.colliders.push({ minX: -4, maxX: -2.9, minZ: -5, maxZ: -3.9, top: 1.6 });
     this.interactables.push({
       id: 'warehouse', kind: 'warehouse', x: -3.2, z: -4.2,
       label: (s) => {
@@ -416,17 +426,38 @@ export class ShopScene {
     this.scene.add(g);
   }
 
+  /** Model pemain aktif: GLB diego bila dimuat, primitif bila belum/gagal. */
+  get playerModel(): THREE.Group {
+    return this.playerGlb ?? this.playerGroup;
+  }
+
+  /** Pakai model GLB sebagai karakter pemain (diego.glb, tinggi dinormalkan
+   *  1,8 m → skala 0,94 agar ≈1,7 m seperti primitif). Primitif disembunyikan
+   *  tapi tetap ada sebagai fallback. */
+  setPlayerModel(glb: THREE.Group): void {
+    if (this.playerGlb) this.scene.remove(this.playerGlb);
+    glb.scale.setScalar(0.94);
+    this.playerGlb = glb;
+    this.playerGroup.visible = false;
+    this.scene.add(glb);
+  }
+
   /** Perbarui posisi, arah hadap, dan animasi jalan karakter pemain. */
   updatePlayer(x: number, z: number, facing: number, moving: boolean, walkPhase: number, reducedMotion: boolean): void {
-    const g = this.playerGroup;
+    const g = this.playerGlb ?? this.playerGroup;
     g.position.set(x, 0, z);
     g.rotation.y = facing;
+    const bob = moving && !reducedMotion ? Math.abs(Math.cos(walkPhase)) * 0.04 : 0;
+    if (this.playerGlb) {
+      g.position.y = bob;
+      return;
+    }
     const swing = moving && !reducedMotion ? Math.sin(walkPhase) * 0.55 : 0;
     this.playerLegL.rotation.x = swing;
     this.playerLegR.rotation.x = -swing;
     this.playerArmL.rotation.x = -swing * 0.7;
     this.playerArmR.rotation.x = swing * 0.7;
-    g.position.y = moving && !reducedMotion ? Math.abs(Math.cos(walkPhase)) * 0.04 : 0;
+    g.position.y = bob;
   }
 
   private textCanvas(text: string, fg: string, bg: string, w: number, h: number): HTMLCanvasElement {
@@ -469,10 +500,6 @@ export class ShopScene {
     tex.colorSpace = THREE.SRGBColorSpace;
     const mat = new THREE.MeshBasicMaterial({ map: tex, transparent: true });
     return new THREE.Mesh(new THREE.PlaneGeometry(1, 1), mat);
-  }
-
-  private nameLabel(name: string, pet: string): THREE.Sprite {
-    return this.textSprite(`${name} · ${pet}`, '#3c6552', '#fffdf0', 320, 72);
   }
 
   // ── Update dari state ───────────────────────────────────────────────────
@@ -555,31 +582,7 @@ export class ShopScene {
     } else if (!ready && delInt) {
       this.interactables = this.interactables.filter((i) => i.id !== 'delivery');
     }
-    // NPC
-    const seen = new Set<string>();
-    for (const c of state.customers) {
-      seen.add(c.id);
-      let g = this.npcMeshes.get(c.id);
-      if (!g) {
-        g = this.makeNpc(c.color, c.name, c.petName);
-        this.npcMeshes.set(c.id, g);
-        this.npcGroup.add(g);
-      }
-      g.userData.customerId = c.id;
-      g.position.set(c.x, 0, c.z);
-      g.rotation.y = c.yaw;
-      // Animasi jalan: goyang ringan
-      const walking = c.state === 'enter' || c.state === 'leave' || c.state === 'spawn';
-      g.position.y = walking ? Math.abs(Math.sin(this.clock * 8)) * 0.03 : 0;
-    }
-    for (const [id, g] of this.npcMeshes) {
-      if (!seen.has(id)) {
-        this.npcGroup.remove(g);
-        this.npcMeshes.delete(id);
-        const label = (g.userData as { label?: THREE.Sprite }).label;
-        if (label) this.billboards = this.billboards.filter((b) => b !== label);
-      }
-    }
+    // NPC pelanggan/staf/kurir dirender NpcRenderer (GLB malas + fallback).
     // Sprite di belakang kamera disembunyikan: sprite three.js yang
     // posisinya di belakang near plane bisa meledak menutupi layar
     // (bug papan PAW & CARE). Label melayang hanya butuh billboard saat
@@ -593,34 +596,6 @@ export class ShopScene {
     if (this.catTail) this.catTail.rotation.z = 0.9 + Math.sin(this.clock * 1.5) * 0.25;
   }
 
-  private makeNpc(shirtColor: number, name: string, pet: string): THREE.Group {
-    const g = new THREE.Group();
-    const skin = new THREE.MeshLambertMaterial({ color: 0xe4b996 });
-    const shirt = new THREE.MeshLambertMaterial({ color: shirtColor });
-    const pants = new THREE.MeshLambertMaterial({ color: 0x526e71 });
-    const body = new THREE.Mesh(new THREE.CylinderGeometry(0.22, 0.26, 0.62, 10), shirt);
-    body.position.y = 0.85;
-    const head = new THREE.Mesh(new THREE.SphereGeometry(0.2, 14, 12), skin);
-    head.position.y = 1.38;
-    const hair = new THREE.Mesh(new THREE.SphereGeometry(0.21, 14, 10, 0, Math.PI * 2, 0, Math.PI / 2), new THREE.MeshLambertMaterial({ color: 0x4d473b }));
-    hair.position.y = 1.42;
-    const legL = new THREE.Mesh(new THREE.BoxGeometry(0.13, 0.55, 0.13), pants);
-    legL.position.set(-0.1, 0.28, 0);
-    const legR = legL.clone();
-    legR.position.x = 0.1;
-    const armL = new THREE.Mesh(new THREE.BoxGeometry(0.1, 0.5, 0.1), shirt);
-    armL.position.set(-0.3, 0.9, 0);
-    const armR = armL.clone();
-    armR.position.x = 0.3;
-    const label = this.nameLabel(name, pet);
-    label.position.set(0, 1.85, 0);
-    label.scale.set(1.3, 0.3, 1);
-    g.add(body, head, hair, legL, legR, armL, armR, label);
-    g.userData.label = label;
-    this.billboards.push(label);
-    return g;
-  }
-
   /** Batas & halangan khusus kamera: ruangan + trotoar luar (pemain bisa
    *  keluar mengambil pengiriman) — dinding depan jadi halangan supaya
    *  kamera tidak menembus tembok saat pemain di luar. */
@@ -632,24 +607,6 @@ export class ShopScene {
       { minX: -4, maxX: -0.8, minZ: 5.0, maxZ: 5.2, top: 3.2 },
       { minX: 0.8, maxX: 4, minZ: 5.0, maxZ: 5.2, top: 3.2 },
     ];
-  }
-
-  /** Raycast klik/ketuk pada pelanggan 3D → id pelanggan atau null. */
-  pickCustomerAt(clientX: number, clientY: number, canvas: HTMLCanvasElement): string | null {
-    const rect = canvas.getBoundingClientRect();
-    const nx = ((clientX - rect.left) / rect.width) * 2 - 1;
-    const ny = -((clientY - rect.top) / rect.height) * 2 + 1;
-    const ray = new THREE.Raycaster();
-    ray.setFromCamera(new THREE.Vector2(nx, ny), this.camera);
-    const hits = ray.intersectObjects(this.npcGroup.children, true);
-    for (const h of hits) {
-      let o: THREE.Object3D | null = h.object;
-      while (o) {
-        if (typeof o.userData.customerId === 'string') return o.userData.customerId as string;
-        o = o.parent;
-      }
-    }
-    return null;
   }
 
   render(): void {

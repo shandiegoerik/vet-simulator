@@ -6,20 +6,21 @@ import type { Stock } from '../types';
  * Hitung landed cost per SKU untuk pesanan supplier.
  * Fee Rp5.000 dialokasikan proporsional ke nilai barang; sisa pembulatan
  * dibebankan ke SKU terakhir agar total integer persis.
+ * Bila `total` diisi, alokasikan jumlah itu (mis. setelah diskon supplier).
  * Mengembalikan map sku -> total biaya (integer).
  */
-export function allocateLandedCost(items: Stock): Record<string, number> {
+export function allocateLandedCost(items: Stock, total?: number): Record<string, number> {
   const skus = Object.keys(items).filter((s) => items[s] > 0);
   const goodsValue = skus.reduce((sum, s) => sum + items[s] * PRODUCT_MAP[s].cost, 0);
-  const total = goodsValue + DELIVERY_FEE;
+  const totalToAllocate = total ?? goodsValue + DELIVERY_FEE;
   const out: Record<string, number> = {};
   if (skus.length === 0) return out;
   let allocated = 0;
   skus.forEach((sku, i) => {
     if (i === skus.length - 1) {
-      out[sku] = total - allocated;
+      out[sku] = totalToAllocate - allocated;
     } else {
-      const share = Math.round(((items[sku] * PRODUCT_MAP[sku].cost) / goodsValue) * total);
+      const share = Math.round(((items[sku] * PRODUCT_MAP[sku].cost) / goodsValue) * totalToAllocate);
       out[sku] = share;
       allocated += share;
     }

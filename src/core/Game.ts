@@ -11,12 +11,18 @@ import {
 } from '../data/products';
 import { computeLevel, UPGRADES, levelDef } from '../data/levels';
 import { NPC_POOL, missionsForDay, dayName } from '../data/customers';
-import { allocateLandedCost, cogsForSale, orderTotalWithFee } from '../systems/Economy';
+import {
+  CUSTOMER_DEFS, MVP_QUESTS, MVP_QUEST_BY_ID, NPC_BY_ID, NPC_BY_QUEST_ID,
+} from '../data/npcs';
+import { canHire, staffOnShift, wagesDue } from '../systems/NpcSim';
+import { allocateLandedCost, cogsForSale, orderSubtotal } from '../systems/Economy';
 import {
   addStock, carryRoom, removeStock, shelfRoom, stockTotal, transfer, warehouseRoom,
 } from '../systems/Inventory';
 import { SCHEMA_VERSION } from '../systems/Save';
 import { sanitizeLayout } from '../systems/Layout';
+import type { NpcSaveState } from '../types';
+import { emptyNpcState } from '../types';
 
 export const OPEN_MINUTE = 480; // 08:00
 export const CLOSE_MINUTE = 1080; // 18:00
@@ -85,6 +91,7 @@ export function newGameState(shopName: string, tutorial = true): SaveV1 {
     deliveries: [],
     customers: [],
     activeOrderId: null,
+    npc: emptyNpcState(),
     dayStats: emptyDayStats(1000000),
     ledger: [],
     reportChargedDay: null,
@@ -110,11 +117,146 @@ export class Game {
   private stepAcc = 0;
   private autosaveTimer = 0;
   private lastSpawnedNpc = -1;
+  private rakaAssistTimer = 0;
 
   constructor(state?: SaveV1) {
     this.state = state ?? newGameState('Paw & Care');
+    this.npcState();
     this.rng = new Rng(this.state.rngState);
     this.spawnTimer = this.rng.int(SPAWN_MIN_SEC, SPAWN_MAX_SEC);
+  }
+
+  // ── NPC (staf, quest, kedekatan) ────────────────────────────────────────
+  /** State yang terakhir disanitasi — sanitasi hanya sekali per objek state
+   *  (npcState() dipanggil tiap frame oleh renderer; mutasi lewat method
+   *  Game menjaga invarian, jadi jalur cepat aman). */
+  private npcSanitizedState: SaveV1 | null = null;
+
+  /** Kembalikan state NPC, migrasikan & bersihkan bila perlu (save lama). */
+  npcState(): NpcSaveState {
+    const st = this.state;
+    if (!st.npc) st.npc = emptyNpcState();
+    if (this.npcSanitizedState === st) return st.npc;
+    this.npcSanitizedState = st;
+    const n = st.npc;
+    n.hired = Array.isArray(n.hired)
+      ? [...new Set(n.hired.filter((id) => {
+          const d = NPC_BY_ID.get(id);
+          return d && d.kind === 'staff';
+        }))]
+      : [];
+    const paid: Record<string, number> = {};
+    if (n.staffPaidDay && typeof n.staffPaidDay === 'object') {
+      for (const [id, day] of Object.entries(n.staffPaidDay)) {
+        if (n.hired.includes(id) && Number.isInteger(day) && (day as number) >= 0) paid[id] = day as number;
+      }
+    }
+    n.staffPaidDay = paid;
+    const quests: Record<string, number> = {};
+    if (n.quests && typeof n.quests === 'object') {
+      for (const [id, v] of Object.entries(n.quests)) {
+        const q = MVP_QUEST_BY_ID.get(id);
+        if (q && Number.isInteger(v)) quests[id] = Math.max(0, Math.min(q.target, v as number));
+      }
+    }
+    n.quests = quests;
+    n.questClaimed = Array.isArray(n.questClaimed)
+      ? [...new Set(n.questClaimed.filter((id) => MVP_QUEST_BY_ID.has(id)))]
+      : [];
+    const fr: Record<string, number> = {};
+    if (n.friendship && typeof n.friendship === 'object') {
+      for (const [id, v] of Object.entries(n.friendship)) {
+        if (NPC_BY_ID.has(id) && Number.isFinite(v)) fr[id] = Math.max(0, Math.min(100, v as number));
+      }
+    }
+    n.friendship = fr;
+    if (!n.flags || typeof n.flags !== 'object') n.flags = {};
+    return n;
+  }
+
+  /** ID staf yang sedang shift sekarang (08.00–18.00, fase OPEN/CLOSING). */
+  staffOnShiftIds(): string[] {
+    const n = this.npcState();
+    return staffOnShift(n.hired, this.state.level, this.state.minute, this.state.phase);
+  }
+
+  /** Budi (kurir) tampil hanya bila ada pengiriman berstatus ready. */
+  budiReady(): boolean {
+    return this.state.deliveries.some((d) => d.status === 'ready');
+  }
+
+  /** Diskon Ibu Rini: 5% dari subtotal barang, 1× per hari, pesanan pertama. */
+  riniOfferAvailable(): boolean {
+    return (this.npcState().flags.riniOfferDay ?? 0) !== this.state.day;
+  }
+  riniDiscountFor(items: Stock): number {
+    if (!this.riniOfferAvailable()) return 0;
+    return Math.round(orderSubtotal(items) * 0.05);
+  }
+  supplierTotal(items: Stock): { goods: number; discount: number; fee: number; total: number } {
+    const goods = orderSubtotal(items);
+    const discount = this.riniDiscountFor(items);
+    const fee = 5000;
+    return { goods, discount, fee, total: goods - discount + fee };
+  }
+
+  /** Rekrut staf (Raka/Nila di L2; L3+ ditolak dengan alasan terkunci). */
+  hireStaff(id: string): CommandResult {
+    const npc = this.npcState();
+    const def = NPC_BY_ID.get(id);
+    if (!def) return { ok: false, error: 'NPC tidak dikenal.', code: 'NOT_FOUND' };
+    const check = canHire(def, this.state.level, npc.hired, this.state.upgrades);
+    if (!check.ok) return { ok: false, error: check.reason ?? 'Tidak bisa direkrut.', code: 'LOCKED' };
+    npc.hired.push(id);
+    this.toast(`${def.name} bergabung — ${def.role}, Rp ${def.dailyWage.toLocaleString('id-ID')}/hari.`, 'good');
+    this.changed();
+    return { ok: true };
+  }
+
+  /** Klaim hadiah quest MVP yang sudah selesai (sekali saja). */
+  claimQuest(questId: string): CommandResult {
+    const npc = this.npcState();
+    const q = MVP_QUEST_BY_ID.get(questId);
+    if (!q) return { ok: false, error: 'Quest tidak dikenal / belum tersedia di MVP.', code: 'NOT_FOUND' };
+    const def = NPC_BY_QUEST_ID.get(questId);
+    if (def?.kind === 'staff' && def.requiresHire && !npc.hired.includes(def.id))
+      return { ok: false, error: `${def.name} belum direkrut.`, code: 'NOT_HIRED' };
+    if (npc.questClaimed.includes(questId)) return { ok: false, error: 'Hadiah sudah diklaim.', code: 'ALREADY_CLAIMED' };
+    if ((npc.quests[questId] ?? 0) < q.target) return { ok: false, error: 'Quest belum selesai.', code: 'NOT_DONE' };
+    npc.questClaimed.push(questId);
+    this.addXp(q.rewardXP);
+    this.toast(`Quest selesai! +${q.rewardXP} XP — ${q.title}`, 'good');
+    this.changed();
+    return { ok: true };
+  }
+
+  /**
+   * Catat progres quest MVP dari event nyata yang tervalidasi. Quest status
+   * "future" tidak ada di MVP_QUESTS sehingga TIDAK PERNAH jalan di sini.
+   * Quest staf hanya jalan bila stafnya direkrut; filter customerId hanya
+   * untuk quest pelanggan bernama (Wati/Melly).
+   */
+  private recordQuestEvent(event: string, data: { customerId?: string; units?: number }): void {
+    const npc = this.npcState();
+    for (const q of MVP_QUESTS) {
+      if (q.event !== event) continue;
+      const def = NPC_BY_QUEST_ID.get(q.id);
+      if (!def) continue;
+      if (def.kind === 'staff' && def.requiresHire && !npc.hired.includes(def.id)) continue;
+      if (q.filter.customerId && q.filter.customerId !== data.customerId) continue;
+      const cur = npc.quests[q.id] ?? 0;
+      if (cur >= q.target) continue;
+      npc.quests[q.id] = Math.min(q.target, cur + (data.units ?? 1));
+      if (npc.quests[q.id] >= q.target) {
+        if (q.id === 'quest_diego_01') {
+          // 0 XP, selesai otomatis (mencegah XP ganda di penjualan pertama).
+          if (!npc.questClaimed.includes(q.id)) npc.questClaimed.push(q.id);
+        } else if (!npc.flags[`questToast_${q.id}`]) {
+          npc.flags[`questToast_${q.id}`] = true;
+          this.toast(`Quest selesai: ${q.title} — klaim di HP → Quest.`, 'good');
+        }
+      }
+    }
   }
 
   // ── Event ───────────────────────────────────────────────────────────────
@@ -209,6 +351,23 @@ export class Game {
         this.spawnTimer = this.rng.int(SPAWN_MIN_SEC, SPAWN_MAX_SEC);
         this.trySpawnCustomer();
       }
+      // Bantuan Raka (asisten toko, L2+): tiap ~25 detik sim, pindahkan 1
+      // unit dari gudang ke rak bila ada rak kosong & gudang berisi.
+      if (this.staffOnShiftIds().includes('raka')) {
+        this.rakaAssistTimer += dt;
+        if (this.rakaAssistTimer >= 25) {
+          this.rakaAssistTimer = 0;
+          const sku = this.unlocked.find(
+            (p) => (st.inventory.shelf[p.sku] ?? 0) === 0 && (st.inventory.warehouse[p.sku] ?? 0) > 0,
+          );
+          if (sku) {
+            transfer(st.inventory.warehouse, st.inventory.shelf, sku.sku, 1);
+            st.dayStats.restocks += 1;
+            this.bumpMission('restocks');
+            this.recordQuestEvent('STOCK_RESTOCKED', { units: 1 });
+          }
+        }
+      }
       if (st.minute >= CLOSE_MINUTE) this.enterClosing();
     }
     if (st.phase === 'CLOSING') {
@@ -233,9 +392,25 @@ export class Game {
   private trySpawnCustomer(): void {
     const st = this.state;
     if (st.customers.filter((c) => c.state !== 'leave').length >= MAX_ACTIVE_CUSTOMERS) return;
+    // Pelanggan bernama (Wati/Melly L1, Zidan L3): satu instans aktif per ID,
+    // tidak semua sekaligus — peluang ~45% bila tidak ada pelanggan bernama
+    // yang sedang aktif. Sisanya pelanggan generik seperti biasa.
+    const namedActive = st.customers.some((c) => c.npcId);
+    const namedPool = namedActive
+      ? []
+      : CUSTOMER_DEFS.filter((d) => st.level >= d.unlockLevel);
+    const spawnNamed = namedPool.length > 0 && this.rng.next() < 0.45;
+    const namedDef = spawnNamed
+      ? namedPool[this.rng.int(0, namedPool.length - 1)]
+      : undefined;
     const npcIdx = this.rng.int(0, NPC_POOL.length - 1);
     const npc = NPC_POOL[npcIdx === this.lastSpawnedNpc ? (npcIdx + 1) % NPC_POOL.length : npcIdx];
     this.lastSpawnedNpc = NPC_POOL.indexOf(npc);
+    const petByNpc: Record<string, { petName: string; petKind: 'kucing' | 'anjing' }> = {
+      wati: { petName: 'Momo', petKind: 'kucing' },
+      melly: { petName: 'Kiki', petKind: 'kucing' },
+      zidan: { petName: 'Bimo', petKind: 'anjing' },
+    };
     const unlocked = this.unlocked;
     const firstOfDay = st.dayStats.sales + st.dayStats.missed === 0 && st.customers.length === 0;
     const order: Stock = {};
@@ -258,10 +433,11 @@ export class Game {
     if (total === 0) return;
     const c: CustomerState = {
       id: uid('cust'),
-      name: npc.name,
-      petName: npc.petName,
-      petKind: npc.petKind,
-      color: npc.color,
+      name: namedDef ? namedDef.name : npc.name,
+      petName: namedDef ? (petByNpc[namedDef.id]?.petName ?? npc.petName) : npc.petName,
+      petKind: namedDef ? (petByNpc[namedDef.id]?.petKind ?? 'kucing') : npc.petKind,
+      color: namedDef ? parseInt(namedDef.outfitColor.slice(1), 16) : npc.color,
+      npcId: namedDef?.id,
       state: 'spawn',
       order,
       quote,
@@ -304,10 +480,15 @@ export class Game {
     }
     for (const c of [...st.customers]) {
       if (c.state === 'spawn' || c.state === 'enter') {
-        const target = QUEUE_SLOTS[Math.min(this.queueIndex(c), QUEUE_SLOTS.length - 1)];
+        // Jalur masuk dua kaki: spawn di trotoar → lewat celah pintu
+        // (x -0,8..0,8) → slot antrean. Jangan potong lewat dinding/rak.
         c.state = 'enter';
+        const target =
+          c.z > 4.75
+            ? { x: 0, z: 4.6 }
+            : QUEUE_SLOTS[Math.min(this.queueIndex(c), QUEUE_SLOTS.length - 1)];
         this.moveToward(c, target.x, target.z, dt);
-        if (Math.hypot(c.x - target.x, c.z - target.z) < 0.08) {
+        if (c.z <= 4.75 && Math.hypot(c.x - target.x, c.z - target.z) < 0.08) {
           c.state = 'queue';
         }
       } else if (c.state === 'queue' || c.state === 'request') {
@@ -402,6 +583,19 @@ export class Game {
     st.unpaidExpense = due - pay;
     st.dayStats.operatingExpenses += DAILY_FIXED_COST;
     this.ledger('Biaya operasional harian', -DAILY_FIXED_COST, 'expense');
+    // Gaji staf: sekali per hari (dicatat di npc.staffPaidDay — aman dari
+    // tagih ganda saat reload). Kurang bayar masuk tunggakan, kas tidak
+    // pernah negatif.
+    const npc = this.npcState();
+    for (const { id, wage } of wagesDue(npc.hired, st.level, st.day, npc.staffPaidDay)) {
+      const def = NPC_BY_ID.get(id);
+      const paid = Math.min(st.cash, wage);
+      st.cash -= paid;
+      st.unpaidExpense += wage - paid;
+      st.dayStats.operatingExpenses += wage;
+      this.ledger(`Gaji ${def?.name ?? id}`, -wage, 'expense');
+      npc.staffPaidDay[id] = st.day;
+    }
   }
 
   private enterReport(): void {
@@ -566,6 +760,7 @@ export class Game {
     transfer(st.inventory.warehouse, st.inventory.shelf, sku, qty);
     st.dayStats.restocks += 1;
     this.bumpMission('restocks');
+    this.recordQuestEvent('STOCK_RESTOCKED', { units: qty });
     this.changed();
     return { ok: true };
   }
@@ -602,17 +797,23 @@ export class Game {
       incoming;
     const totalUnits = stockTotal(clean);
     if (totalUnits > freeSpace) return { ok: false, error: 'Kapasitas toko tidak cukup untuk pesanan ini.', code: 'NO_CAPACITY' };
-    const total = orderTotalWithFee(clean);
+    // Penawaran Ibu Rini (L1): diskon 5% subtotal barang, 1× per hari.
+    const { total, discount } = this.supplierTotal(clean);
     if (st.cash < total) return { ok: false, error: 'Saldo tidak cukup.', code: 'INSUFFICIENT_FUNDS' };
     st.cash -= total;
     st.dayStats.purchasesOutflow += total;
     this.ledger('Pesan stok supplier', -total, 'purchase');
     const eta = this.rng.int(20, 35);
-    const landed = allocateLandedCost(clean);
+    const landed = allocateLandedCost(clean, total);
     const landedTotal = Object.values(landed).reduce((a, b) => a + b, 0);
     st.deliveries.push({ id: uid('del'), items: clean, landedCost: landedTotal, remainingSec: eta, status: 'pending' });
     // Simpan alokasi landed cost per SKU di delivery (dipakai saat receive)
     (st.deliveries[st.deliveries.length - 1] as Delivery & { landedBySku?: Record<string, number> }).landedBySku = landed;
+    if (discount > 0) {
+      this.npcState().flags.riniOfferDay = st.day;
+      this.toast(`Diskon Ibu Rini −Rp ${discount.toLocaleString('id-ID')} untuk pesanan ini.`, 'good');
+    }
+    this.recordQuestEvent('SUPPLIER_PURCHASED', { units: totalUnits });
     this.toast(`Pesanan dibuat · tiba ±${eta} detik.`, 'good');
     this.advanceTutorial('order');
     this.changed();
@@ -633,6 +834,7 @@ export class Game {
       st.inventory.costBasis[sku] = (st.inventory.costBasis[sku] ?? 0) + (landed[sku] ?? 0);
     }
     d.status = 'received';
+    this.recordQuestEvent('DELIVERY_RECEIVED', { units: stockTotal(d.items) });
     this.toast('📦 Stok masuk gudang.', 'good');
     this.advanceTutorial('receive');
     this.changed();
@@ -679,6 +881,13 @@ export class Game {
     cust.state = 'leave';
     if (st.activeOrderId === cust.id) st.activeOrderId = null;
     this.addXp(8);
+    // Kedekatan pelanggan bernama + progres quest penjualan (Diego/Nila/
+    // Wati/Melly — masing-masing lewat jalur event yang sama).
+    if (cust.npcId) {
+      const npc = this.npcState();
+      npc.friendship[cust.npcId] = Math.min(100, (npc.friendship[cust.npcId] ?? 0) + 5);
+    }
+    this.recordQuestEvent('SALE_COMPLETED', { customerId: cust.npcId, units: 1 });
     this.emit('sale', { customer: cust, total });
     this.toast(`+Rp ${total.toLocaleString('id-ID')} · +8 XP · Terima kasih, ${cust.name}!`, 'good');
     this.advanceTutorial('sale');
@@ -781,6 +990,9 @@ export class Game {
     // Layout tombol dari save lama/impor: bersihkan (clamp 2–98%, buang id
     // asing). Save tanpa layout tetap memakai posisi CSS bawaan.
     this.state.settings.layout = sanitizeLayout(this.state.settings.layout);
+    // Migrasi NPC: save lama tanpa field npc tetap bisa dimuat (default
+    // kosong, tanpa progres hilang); ID asing dibuang.
+    this.npcState();
     this.rng = new Rng(this.state.rngState);
     this.spawnTimer = this.rng.int(SPAWN_MIN_SEC, SPAWN_MAX_SEC);
     this.changed();

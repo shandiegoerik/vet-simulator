@@ -4,7 +4,7 @@ import { fmtRp, fmtClock } from '../data/customers';
 import { PRODUCT_MAP, PRODUCTS, priceBounds, unlockedProducts } from '../data/products';
 import { UPGRADES, levelDef } from '../data/levels';
 import { missionsForDay } from '../data/customers';
-import { orderTotalWithFee } from '../systems/Economy';
+import { MVP_QUESTS, NPC_BY_ID, NPC_BY_QUEST_ID, STAFF_DEFS, npcLockedReason, npcPortraitUrl } from '../data/npcs';
 import type { Stock } from '../types';
 
 export interface MenuCallbacks {
@@ -20,7 +20,7 @@ export interface MenuCallbacks {
   onLayoutReset: () => void;
 }
 
-type PhoneTab = 'home' | 'supplier' | 'price' | 'upgrade' | 'ledger' | 'mission';
+type PhoneTab = 'home' | 'supplier' | 'price' | 'upgrade' | 'ledger' | 'mission' | 'staff' | 'quest';
 
 export class Menus {
   private game: Game;
@@ -135,6 +135,8 @@ export class Menus {
       ['upgrade', '🏗️', 'Upgrade'],
       ['ledger', '📊', 'Buku Kas'],
       ['mission', '🎯', 'Misi'],
+      ['staff', '👥', 'Staf'],
+      ['quest', '📜', 'Quest'],
     ];
     const tabBar = `<div class="phonetabs">${tabs.map(([t, icon, label]) => `<button data-tab="${t}" class="${t === tab ? 'active' : ''}">${icon}<small>${label}</small></button>`).join('')}</div>`;
     if (tab === 'home') {
@@ -153,15 +155,18 @@ export class Menus {
         ${this.emergencyHtml()}
         <p class="note">Grooming &amp; klinik terkunci sampai Level 3 / 5 — lihat tab Upgrade.</p>`;
     } else if (tab === 'supplier') {
+      const rini = NPC_BY_ID.get('rini')!;
+      const riniAvailable = this.game.riniOfferAvailable();
       const unlocked = unlockedProducts(s.level, s.upgrades);
-      body = unlocked.map((p) => {
+      body = `<div class="npcrow"><img src="${npcPortraitUrl('rini')}" alt="Ibu Rini" class="npcportrait"><div class="grow"><b>Ibu Rini</b> · Pemasok pakan lokal<br><small>${rini.dialogue.greeting}</small><br><small>${riniAvailable ? '🎁 Penawaran hari ini: diskon 5% untuk pesanan supplier pertama hari ini.' : '✓ Penawaran diskon hari ini sudah dipakai.'}</small></div></div>` +
+        unlocked.map((p) => {
         const q = this.supplierCart[p.sku] ?? 0;
         const wh = s.inventory.warehouse[p.sku] ?? 0;
         const sh = s.inventory.shelf[p.sku] ?? 0;
         return `<div class="product"><div class="emoji">${p.icon}</div><div class="name"><b>${p.name}</b><br><small>${fmtRp(p.cost)} · gudang ${wh} · rak ${sh}</small></div><button data-supplier="-" data-sku="${p.sku}" aria-label="Kurangi">−</button><b>${q}</b><button data-supplier="+" data-sku="${p.sku}" aria-label="Tambah">+</button></div>`;
       }).join('');
-      const total = orderTotalWithFee(this.supplierCart);
-      body += `<p class="note">Ongkir Rp 5.000 / pesanan · estimasi 20–35 detik aktif · dibayar sekali saat pesan.</p>
+      const { goods, discount, fee, total } = this.game.supplierTotal(this.supplierCart);
+      body += `<p class="note">Barang ${fmtRp(goods)}${discount ? ` · diskon Ibu Rini −${fmtRp(discount)}` : ''} · ongkir ${fmtRp(fee)} / pesanan · estimasi 20–35 detik aktif · dibayar sekali saat pesan.</p>
         <div class="foot"><div><div class="tiny">Total</div><b>${fmtRp(total)}</b></div><button class="primary" data-action="order-stock" ${total ? '' : 'disabled'}>Pesan</button></div>`;
     } else if (tab === 'price') {
       const unlocked = unlockedProducts(s.level, s.upgrades);
@@ -193,6 +198,33 @@ export class Menus {
         const done = p >= m.target;
         return `<div class="product"><div class="emoji">🎯</div><div class="name"><b>${m.title}</b><br><small>Hadiah +${m.xp} XP · ${Math.min(p, m.target)}/${m.target}</small></div><button data-action="claim-mission" data-id="${m.id}" ${done && !claimed ? '' : 'disabled'}>${claimed ? '✓ Diklaim' : 'Klaim'}</button></div>`;
       }).join('');
+    } else if (tab === 'staff') {
+      const npc = this.game.npcState();
+      const onShift = this.game.staffOnShiftIds();
+      body = STAFF_DEFS.slice()
+        .sort((a, b) => a.unlockLevel - b.unlockLevel)
+        .map((d) => {
+          const hired = npc.hired.includes(d.id);
+          const locked = npcLockedReason(d, s.level, npc.hired);
+          const status = hired
+            ? (onShift.includes(d.id) ? '🟢 Sedang shift (08.00–18.00)' : '💤 Direkrut — shift 08.00–18.00')
+            : locked ?? 'Siap direkrut';
+          const action = hired
+            ? `<span class="note">✓ Direkrut</span>`
+            : locked
+              ? `<span class="note">🔒 ${locked}</span>`
+              : `<button class="primary" data-action="hire-staff" data-id="${d.id}" data-wage="${d.dailyWage}">Rekrut · ${fmtRp(d.dailyWage)}/hari</button>`;
+          return `<div class="npcrow"><img src="${npcPortraitUrl(d.id)}" alt="${d.name}" class="npcportrait"><div class="grow"><b>${d.name}</b> · ${d.role}<br><small>${d.ability} · Level ${d.unlockLevel}+${d.requiredRoom !== 'retail' ? ` · ruangan ${d.requiredRoom}` : ''}</small><br><small>${status}</small></div>${action}</div>`;
+        }).join('') + `<p class="note">Gaji dibayar sekali per hari saat laporan (Rp 25.000–80.000/hari). Staf bekerja di stasiunnya; Raka bantu isi rak, Nila di kasir.</p>`;
+    } else if (tab === 'quest') {
+      const npc = this.game.npcState();
+      body = MVP_QUESTS.map((q) => {
+        const def = NPC_BY_QUEST_ID.get(q.id)!;
+        const p = npc.quests[q.id] ?? 0;
+        const claimed = npc.questClaimed.includes(q.id);
+        const done = p >= q.target;
+        return `<div class="npcrow"><img src="${npcPortraitUrl(def.id)}" alt="${def.name}" class="npcportrait"><div class="grow"><b>${q.title}</b> · ${def.name}<br><small>Hadiah +${q.rewardXP} XP · ${Math.min(p, q.target)}/${q.target}</small></div><button data-action="claim-quest" data-id="${q.id}" ${done && !claimed ? '' : 'disabled'}>${claimed ? '✓ Diklaim' : 'Klaim'}</button></div>`;
+      }).join('') + `<p class="note">Quest selesai dari kejadian nyata (penjualan, restock, pengiriman). Quest fase berikutnya belum tersedia.</p>`;
     }
     this.open(this.header('PawPhone', `HP · ${fmtClock(s.minute)} · Hari ${s.day}`) + tabBar + body, true);
     this.modal.querySelectorAll('[data-tab]').forEach((b) => {
@@ -245,6 +277,30 @@ export class Menus {
       const res = this.game.claimMission(id);
       if (!res.ok) this.game.toast(res.error, 'bad');
       this.showPhone('mission');
+    });
+    // Rekrut staf: konfirmasi inline dua ketukan (bukan window.confirm).
+    this.modal.querySelectorAll('[data-action="hire-staff"]').forEach((b) => {
+      let armed = false;
+      b.addEventListener('click', () => {
+        const id = (b as HTMLElement).dataset.id!;
+        const def = NPC_BY_ID.get(id)!;
+        if (!armed) {
+          armed = true;
+          (b as HTMLElement).textContent = `Yakin rekrut ${def.name} · ${fmtRp(def.dailyWage)}/hari? Klik lagi`;
+          return;
+        }
+        const res = this.game.hireStaff(id);
+        if (!res.ok) this.game.toast(res.error, 'bad');
+        this.showPhone('staff');
+      });
+    });
+    this.modal.querySelectorAll('[data-action="claim-quest"]').forEach((b) => {
+      b.addEventListener('click', () => {
+        const id = (b as HTMLElement).dataset.id!;
+        const res = this.game.claimQuest(id);
+        if (!res.ok) this.game.toast(res.error, 'bad');
+        this.showPhone('quest');
+      });
     });
     this.modal.querySelector('[data-action="emergency"]')?.addEventListener('click', () => {
       const res = this.game.emergencyOrder();
@@ -370,6 +426,67 @@ export class Menus {
   }
 
   // ── Rak ─────────────────────────────────────────────────────────────────
+  // ── Dialog NPC ──────────────────────────────────────────────────────────
+  // Portrait + nama + peran + kalimat (sapaan / sibuk / terkunci). Tombol
+  // aksi nyata saja: rekrut (bila bisa), ambil pengiriman (Budi), layani
+  // (pelanggan di kasir). NPC terkunci tidak pernah punya tombol palsu.
+  showDialogue(npcId: string, opts: { customerId?: string } = {}): void {
+    const def = NPC_BY_ID.get(npcId);
+    if (!def) return;
+    const s = this.game.state;
+    const npc = this.game.npcState();
+    const hired = npc.hired.includes(npcId);
+    const locked = npcLockedReason(def, s.level, npc.hired);
+    const onShift = this.game.staffOnShiftIds().includes(npcId);
+    const line = locked ? def.dialogue.locked : hired && !onShift ? def.dialogue.busy : def.dialogue.greeting;
+    const friend = npc.friendship[npcId];
+    let actions = '';
+    if (!locked && def.kind === 'staff' && def.requiresHire && !hired) {
+      actions += `<button class="primary" data-action="dlg-hire" data-id="${def.id}" style="width:100%">Rekrut ${def.name} · ${fmtRp(def.dailyWage)}/hari</button>`;
+    }
+    if (npcId === 'budi' && this.game.budiReady()) {
+      actions += `<button class="primary" data-action="dlg-delivery" style="width:100%">📦 Ambil pengiriman</button>`;
+    }
+    if (opts.customerId) {
+      const cust = s.customers.find((c) => c.id === opts.customerId);
+      if (cust && cust.state === 'request') {
+        actions += `<button class="primary" data-action="dlg-serve" style="width:100%">Layani ${cust.name} sekarang</button>`;
+      }
+    }
+    if (locked) actions += `<p class="note">🔒 ${locked}</p>`;
+    this.open(this.header(def.role, def.name) + `
+      <div class="dlg"><img src="${npcPortraitUrl(npcId)}" alt="${def.name}" class="dlg-portrait">
+      <div><b>${def.name}</b> · ${def.role}<br><small>${def.personality}</small>
+      ${friend !== undefined ? `<br><small>💛 Kedekatan: ${friend}/100</small>` : ''}
+      ${hired ? `<br><small>✓ Staf · ${fmtRp(def.dailyWage)}/hari · shift 08.00–18.00</small>` : ''}</div></div>
+      <p class="dlg-line">“${line}”</p>
+      ${actions}
+      <button data-action="close" style="width:100%;margin-top:8px">Tutup</button>`, false);
+    let armed = false;
+    this.modal.querySelector('[data-action="dlg-hire"]')?.addEventListener('click', (e) => {
+      const b = e.currentTarget as HTMLElement;
+      if (!armed) {
+        armed = true;
+        b.textContent = `Yakin rekrut ${def.name} · ${fmtRp(def.dailyWage)}/hari? Klik lagi`;
+        return;
+      }
+      const res = this.game.hireStaff(def.id);
+      if (!res.ok) this.game.toast(res.error, 'bad');
+      this.showDialogue(def.id, opts);
+    });
+    this.modal.querySelector('[data-action="dlg-delivery"]')?.addEventListener('click', () => {
+      const d = s.deliveries.find((x) => x.status === 'ready');
+      if (d) {
+        const res = this.game.receiveDelivery(d.id);
+        if (!res.ok) this.game.toast(res.error, 'bad');
+      }
+      this.close();
+    });
+    this.modal.querySelector('[data-action="dlg-serve"]')?.addEventListener('click', () => {
+      this.showCheckout();
+    });
+  }
+
   showShelf(shelf: 'A' | 'B' | 'C' | 'X'): void {
     const s = this.game.state;
     const skus = PRODUCTS.filter((p) => p.shelf === shelf || (shelf === 'X' && p.level === 2));

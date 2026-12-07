@@ -2,7 +2,9 @@
 import './styles/game.css';
 import * as THREE from 'three';
 import { Game, newGameState } from './core/Game';
-import { ShopScene } from './world/Scene';
+import { ShopScene, type Interactable } from './world/Scene';
+import { NpcRenderer, type NpcTarget } from './world/NpcRenderer';
+import { loadNpcModel } from './world/NpcLoader';
 import { Player } from './world/Player';
 import { clampCameraPosition, clampPitch, desiredCameraPosition, CAM_TARGET_HEIGHT } from './world/ThirdPersonCamera';
 import { InputManager } from './input/InputManager';
@@ -34,6 +36,11 @@ if (saved.ok) {
 }
 
 const scene = new ShopScene(canvas);
+const npcRenderer = new NpcRenderer(scene.scene, scene.camera, scene.colliders);
+// Model pemain: diego.glb bila berhasil dimuat (primitif tetap fallback).
+void loadNpcModel('diego').then((glb) => {
+  if (glb) scene.setPlayerModel(glb);
+});
 const player = new Player(game.state.player.x, game.state.player.z, game.state.player.yaw, game.state.player.pitch);
 const joyKeys = new Set<string>();
 (window as unknown as { __joyKeys?: Set<string> }).__joyKeys = joyKeys;
@@ -250,11 +257,15 @@ const input = new InputManager(canvas, {
   },
   onWorldClick: (x, y) => {
     if (context !== 'gameplay' || portraitPaused) return;
-    const custId = scene.pickCustomerAt(x, y, canvas);
-    if (!custId) return;
-    const cust = game.state.customers.find((c) => c.id === custId);
-    if (cust && cust.state === 'request') menus.showCheckout();
-    else if (cust) hud.toast(`${cust.name} sedang menunggu giliran.`);
+    const pick = npcRenderer.pickAt(x, y, canvas);
+    if (!pick) return;
+    if (pick.type === 'customer') {
+      const cust = game.state.customers.find((c) => c.id === pick.customerId);
+      if (cust && cust.state === 'request') menus.showCheckout();
+      else if (cust) hud.toast(`${cust.name} sedang menunggu giliran.`);
+    } else {
+      menus.showDialogue(pick.npcId);
+    }
   },
   onMoveKey: (code, down) => {
     if (down) keyboardKeys.add(code);
@@ -323,10 +334,43 @@ function endLayoutEdit(): void {
 }
 
 // ── Interaksi ──────────────────────────────────────────────────────────────
+type NpcInteractable = { id: string; kind: 'npc'; x: number; z: number; label: () => string; target: NpcTarget };
+
+/** Semua target interaksi: furnitur + NPC (staf shift, Budi, pelanggan). */
+function allInteractables(): Array<Interactable | NpcInteractable> {
+  const npc: NpcInteractable[] = npcRenderer.interactTargets(game).map((t) => ({
+    id: `npc:${t.id}`, kind: 'npc', x: t.x, z: t.z,
+    label: () => `${t.name} · bicara (E)`,
+    target: t,
+  }));
+  return [...scene.interactables, ...npc];
+}
+
+/** E di dekat NPC: pelanggan di kasir → layani; pelanggan antre → dialog;
+ *  staf/kurir → dialog. */
+function handleNpcInteract(t: NpcTarget): void {
+  if (t.kind === 'customer') {
+    const cust = game.state.customers.find((c) => c.id === t.customerId);
+    if (cust && cust.state === 'request') {
+      menus.showCheckout();
+    } else if (t.npcId) {
+      menus.showDialogue(t.npcId, { customerId: t.customerId });
+    } else if (cust) {
+      hud.toast(`${cust.name} sedang menunggu giliran.`);
+    }
+  } else if (t.npcId) {
+    menus.showDialogue(t.npcId);
+  }
+}
+
 function doInteract(): void {
   if (context !== 'gameplay' || portraitPaused) return;
-  const it = player.nearestInteractable(scene.interactables);
+  const it = player.nearestInteractable(allInteractables());
   if (!it) return;
+  if (it.kind === 'npc') {
+    handleNpcInteract(it.target);
+    return;
+  }
   switch (it.kind) {
     case 'shelf':
       menus.showShelf(it.shelf as 'A' | 'B' | 'C' | 'X');
@@ -407,6 +451,9 @@ window.addEventListener('beforeunload', () => {
 });
 
 let lastT = performance.now();
+// Cache target interaksi NPC untuk prompt (diperbarui 4 Hz di frame()).
+let npcPromptIts: NpcInteractable[] = [];
+let npcPromptAt = 0;
 // Kamera: posisi aktual dihaluskan menuju posisi hitungan (damping tak
 // bergantung frame rate) supaya tidak lompat saat boom kamera dijepit
 // dinding/rak berubah — lompatan itu yang terasa "ngeglitch". Snap bila
@@ -455,15 +502,28 @@ function frame(now: number): void {
   scene.camera.lookAt(camTarget.x, camTarget.y, camTarget.z);
   scene.updatePlayer(player.x, player.z, player.facing, player.moving, player.walkPhase, game.state.settings.reducedMotion);
 
-  // Prompt interaksi
+  // Prompt interaksi (target NPC di-cache 4 Hz — cukup untuk prompt,
+  //  tanpa alokasi tiap frame; doInteract selalu pakai data segar).
   if (context === 'gameplay') {
-    const it = player.nearestInteractable(scene.interactables);
+    if (now - npcPromptAt > 250) {
+      npcPromptIts = npcRenderer.interactTargets(game).map((t) => ({
+        id: `npc:${t.id}`, kind: 'npc' as const, x: t.x, z: t.z,
+        label: () => `${t.name} · bicara (E)`,
+        target: t,
+      }));
+      npcPromptAt = now;
+    }
+    const itA = player.nearestInteractable(scene.interactables);
+    const itB = player.nearestInteractable(npcPromptIts);
+    let it: Interactable | NpcInteractable | null = itA;
+    if (itB && (!itA || Math.hypot(itB.x - player.x, itB.z - player.z) < Math.hypot(itA.x - player.x, itA.z - player.z))) it = itB;
     hud.setPrompt(it ? it.label(game.state) : null);
   } else {
     hud.setPrompt(null);
   }
 
   scene.update(game.state, dt);
+  npcRenderer.sync(game, simActive ? dt : 0);
   if (context !== 'title') hud.render();
   scene.render();
 }
@@ -475,4 +535,4 @@ input.context = 'title';
 scene.setQuality(game.state.settings.quality);
 
 // Hook untuk e2e / debugging (bukan backend — hanya akses lokal)
-(window as unknown as { __vet?: unknown }).__vet = { game, player, scene, menus, hud };
+(window as unknown as { __vet?: unknown }).__vet = { game, player, scene, menus, hud, npcRenderer };

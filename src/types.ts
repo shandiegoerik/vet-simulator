@@ -43,12 +43,33 @@ export type CustomerStateName =
   | 'leave'
   | 'abandoned';
 
+export interface NpcSaveState {
+  /** ID staf yang sudah direkrut (hanya kind=staff). */
+  hired: string[];
+  /** Hari terakhir gaji dibayar per staf (cegah tagih ganda). */
+  staffPaidDay: Record<string, number>;
+  /** Progres quest MVP per quest id (0..target). */
+  quests: Record<string, number>;
+  /** Quest yang hadiahnya sudah diklaim. */
+  questClaimed: string[];
+  /** Kedekatan pelanggan bernama (0–100), +5 per transaksi yang dilayani. */
+  friendship: Record<string, number>;
+  /** Flag sekali-pakai: penawaran Rini per hari, toast quest, dsb. */
+  flags: Record<string, boolean | number>;
+}
+
+export function emptyNpcState(): NpcSaveState {
+  return { hired: [], staffPaidDay: {}, quests: {}, questClaimed: [], friendship: {}, flags: {} };
+}
+
 export interface CustomerState {
   id: string;
   name: string;
   petName: string;
   petKind: 'kucing' | 'anjing';
   color: number; // shirt colour
+  /** ID NPC bernama (wati/melly/...) — pelanggan generik tidak punya. */
+  npcId?: string;
   state: CustomerStateName;
   order: Stock; // sku -> qty
   quote: Record<string, number>; // sku -> unit price snapshot at spawn
@@ -107,6 +128,8 @@ export interface SaveV1 {
   deliveries: Delivery[];
   customers: CustomerState[];
   activeOrderId: string | null;
+  /** Status NPC (staf, quest, kedekatan). Opsional agar save lama tetap valid. */
+  npc?: NpcSaveState;
   dayStats: DayStats;
   ledger: LedgerEntry[];
   reportChargedDay: number | null;

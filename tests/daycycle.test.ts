@@ -74,7 +74,9 @@ describe('DayCycle & retail flow', () => {
     const cashBefore = g.state.cash;
     const res = g.orderStock({ CAT_DRY: 2 });
     expect(res.ok).toBe(true);
-    expect(g.state.cash).toBe(cashBefore - (2 * 16000 + 5000));
+    // Pesanan supplier pertama hari ini kena diskon Ibu Rini 5%:
+    // 2×16.000=32.000 − 1.600 + ongkir 5.000 = 35.400.
+    expect(g.state.cash).toBe(cashBefore - 35400);
     const del = g.state.deliveries[0];
     expect(del.status).toBe('pending');
     // Terima sebelum siap -> gagal

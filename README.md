@@ -3,9 +3,10 @@
 Game simulasi pet shop **third-person low-poly** yang berjalan sepenuhnya di browser.
 Bahasa Indonesia, mata uang Rupiah, tanpa server/backend, save lokal.
 
-> Status: **MVP Fase P0–P2** — retail Level 1–2 lengkap (jualan, supplier, harga,
-> misi, upgrade rak, save). Grooming (Level 3+) dan klinik (Level 5+) tampil
-> terkunci dan belum diimplementasikan.
+> Status: **MVP Fase P0–P2 + NPC Starter Pack** — retail Level 1–2 lengkap
+> (jualan, supplier, harga, misi, upgrade rak, save) plus NPC: pelanggan
+> bernama, kurir, supplier, staf Level 2, dan quest MVP. Grooming (Level 3+)
+> dan klinik (Level 5+) tampil terkunci dan belum diimplementasikan.
 
 ## Main
 
@@ -40,17 +41,66 @@ Node ≥ 20 (dikembangkan dengan Node 24.22.1). `package-lock.json` ikut di-comm
 src/
   core/       Game.ts (simulasi murni, command atomik, fixed timestep 1/30)
   data/       products.ts, levels.ts, customers.ts (katalog, progresi, misi)
+              npcs.ts, npcs.json, npc-placement.json (roster NPC + anchor)
   systems/    Inventory.ts, Economy.ts, Save.ts (validasi skema v1)
+              NpcSim.ts (anchor, antrean, rekrut, gaji — murni, tanpa Three.js)
   world/      Scene.ts (Three.js), Player.ts (karakter TPP + tabrakan AABB geser), ThirdPersonCamera.ts (matematika kamera)
+              NpcLoader.ts (GLB malas + normalisasi), NpcRenderer.ts (mesh NPC, nameplate ≤4 m)
   input/      InputManager.ts (keyboard/mouse/sentuh)
-  ui/         HUD.ts, Menus.ts (HP, kasir, rak, laporan, pengaturan, judul)
+  ui/         HUD.ts, Menus.ts (HP, kasir, rak, laporan, pengaturan, judul, staf, quest, dialog NPC)
   styles/     game.css
-tests/        Vitest: inventory, economy, progression, save, daycycle, serve, tpp
-e2e/          Playwright: retail.spec.ts, mobile.spec.ts
+tests/        Vitest: inventory, economy, progression, save, daycycle, serve, tpp, npc
+e2e/          Playwright: retail.spec.ts, mobile.spec.ts, npc.spec.ts, render.spec.ts
 ```
 
 Simulasi dan renderer terpisah: `Game` tidak tahu apa-apa tentang Three.js,
 sehingga seluruh ekonomi/siklus hari bisa diuji tanpa browser.
+
+## NPC Starter Pack (2026-12-07)
+
+Roster 20 NPC (`src/data/npcs.json`) dengan model GLB statis + portrait
+(`public/assets/npc/`). Diego adalah pemain (tidak di-spawn sebagai NPC);
+model `diego.glb` dipakai sebagai karakter pemain TPP bila berhasil dimuat
+(primitif tetap fallback).
+
+**Aktif di Level 1–2:**
+- **Pelanggan bernama** — Tante Wati & Ibu Melly (L1) muncul sebagai instans
+  pelanggan biasa (spawn → masuk lewat pintu → antre → dilayani → pergi,
+  maks 3 antrean, satu instans per ID). Kedekatan +5 per transaksi yang dilayani.
+- **Budi (kurir)** — muncul di titik pengiriman hanya saat ada pengiriman
+  berstatus ready; dialognya punya tombol "Ambil pengiriman".
+- **Ibu Rini (supplier)** — penawaran di tab Supplier HP: diskon 5% untuk
+  pesanan supplier pertama tiap hari (sekali per hari, tercatat di save).
+- **Staf Level 2** — Raka (asisten toko, stasiun restock, Rp25.000/hari) dan
+  Nila (kasir, Rp25.000/hari), direkrut lewat HP → Staf (portrait + gaji +
+  konfirmasi dua ketukan). Gaji ditagih sekali per hari saat laporan (tunggakan
+  tercatat, kas tidak negatif, aman dari tagih ganda saat reload). Raka di
+  shift 08.00–18.00 membantu isi rak otomatis (1 unit / ±25 detik dari
+  gudang ke rak kosong); Nila berdiri di kasir.
+- **Quest MVP** (HP → Quest, klaim sekali): Diego transaksi pertama (0 XP,
+  otomatis), Raka restock 12 unit (+16), Nila 5 penjualan (+16), Budi 2
+  pengiriman (+8), Wati 3 penjualan (+15), Melly 2 penjualan (+10), Rini
+  beli supplier 5 unit (+8). Progres hanya dari kejadian nyata yang tervalidasi.
+
+**Terkunci (L3+):** Sinta (grooming L3), Doni (maintenance L3), Zidan
+(pelanggan L3), Lala (daycare L4), Kevin (retail L4), Dinda (event L4),
+Hanun (klinik L5), Maya (klinik L5, butuh Hanun dulu), Tono (L6), Arif
+(event L6), Fajar & Rio (lab L7), Arga (rumah sakit L8). Definisi mereka
+dimuat & divalidasi, tapi tidak spawn, tidak ada mesh ruangan terkunci yang
+dimuat, dan tombol rekrut/dialog menunjukkan alasan terkunci — tanpa tombol
+palsu. Quest status "future" tidak pernah aktif atau membayar.
+
+**Interaksi:** nameplate hanya ≤4 m; E / ketuk NPC dalam 2,2 m untuk bicara
+(portrait + nama + peran + sapaan/sibuk/terkunci). NPC berjalan lewat
+waypoint pintu → antrean (tidak menembus dinding/rak); idle hanya goyang
+halus — GLB pack adalah proxy statis tanpa rig/animasi, jadi tidak ada
+animasi rangka. Maks 5 NPC terlihat; model dimuat malas (lazy) hanya untuk
+NPC yang tampil, gagal muat → fallback primitif warna outfit.
+
+**Save:** skema v1 tetap (field `npc` opsional — save lama termuat tanpa
+kehilangan progres): staf direkrut, hari gaji terakhir, progres + klaim
+quest, kedekatan, flag. ID asing dibuang & nilai di-clamp saat load.
+Detail penempatan & penyesuaian anchor: `PROGRESS.md`, `docs/NPC_IMPLEMENTATION.md`.
 
 ## Save
 
@@ -87,11 +137,14 @@ rsync -av --delete dist/ user@stb:/var/www/html/vet-simulator/
 
 ## Performa
 
-- JS gzip ~145 KB, total build < 1 MB. Tanpa CDN runtime.
+- JS gzip ~187 KB, total build < 1 MB. Tanpa CDN runtime.
 - Instanced/shared geometry untuk produk rak, material bersama, ≤ 100 draw call
   (target), DPR dibatasi per kualitas (Low 1 / Medium 1.25 / High 1.5),
   bayangan hanya di High. WebGL2 wajib; bila tidak ada, tampil layar
   kompatibilitas (bukan canvas kosong).
+- NPC: maks 5 terlihat, GLB dimuat malas + clone per instans (geometri/material
+  dipakai bersama), fallback primitif bila GLB gagal, tanpa alokasi geometri/
+  material baru per frame di update NPC.
 
 ## Lisensi aset
 

@@ -94,7 +94,7 @@ button.active { background: #d6e6d7; }
 .modhead { display: flex; align-items: center; justify-content: space-between; gap: 8px; margin-bottom: 12px; }
 .modhead h2 { font-size: 21px; margin: 0; }
 .close { padding: 7px 12px; background: #e5e9dc; min-height: 38px; }
-.phonetabs { display: grid; grid-template-columns: repeat(6, 1fr); gap: 4px; margin-bottom: 12px; }
+.phonetabs { display: grid; grid-template-columns: repeat(8, 1fr); gap: 4px; margin-bottom: 12px; }
 .phonetabs button { padding: 6px 2px; font-size: 16px; min-height: 44px; background: #e4eadc; }
 .phonetabs button.active { background: var(--ink); color: #fff; }
 .phonetabs small { display: block; font-size: 8px; font-weight: 600; }
@@ -160,3 +160,11 @@ label { display: block; margin: 8px 0; font-size: 13px; }
 .serve-row:active { cursor: grabbing; }
 .serve-add { min-height: 44px; min-width: 96px; padding: 10px 14px; }
 .itemline button { min-height: 44px; min-width: 44px; padding: 8px 12px; }
+
+/* ── NPC (staf, quest, dialog) ── */
+.npcrow { display: flex; gap: 10px; align-items: center; padding: 8px; border: 1px solid #d8e2d4; border-radius: 12px; margin-bottom: 8px; background: #fff; }
+.npcrow .grow { flex: 1; font-size: 13px; }
+.npcportrait { width: 52px; height: 62px; object-fit: cover; border-radius: 10px; border: 1px solid #d8e2d4; flex-shrink: 0; }
+.dlg { display: flex; gap: 12px; align-items: flex-start; margin-bottom: 10px; }
+.dlg-portrait { width: 96px; height: 112px; object-fit: cover; border-radius: 14px; border: 2px solid #759c85; flex-shrink: 0; }
+.dlg-line { font-size: 15px; line-height: 1.5; background: #eef3e6; border-radius: 12px; padding: 12px; margin: 4px 0 12px; }

@@ -177,7 +177,9 @@ test('supplier: pesan stok, timer jalan, terima pengiriman', async ({ page }) =>
     return v.game.orderStock({ CAT_DRY: 2 });
   });
   expect(ordered.ok).toBe(true);
-  await expect(page.locator('#hud-cash')).toContainText('Rp 963.000');
+  // Diskon Ibu Rini 5% (pesanan supplier pertama hari ini):
+  // 2×16.000=32.000 − 1.600 + ongkir 5.000 = 35.400.
+  await expect(page.locator('#hud-cash')).toContainText('Rp 964.600');
   // Tunggu pengiriman siap (ETA 20-35 detik aktif)
   await page.waitForFunction(
     () => {
@@ -224,16 +226,16 @@ test('tpp: kamera di belakang karakter dan karakter terlihat', async ({ page }) 
   const cam = await page.evaluate(() => {
     const v = (window as unknown as { __vet: {
       player: { x: number; z: number };
-      scene: { camera: { position: { x: number; y: number; z: number } }; playerGroup: { visible: boolean; position: { x: number; z: number } } };
+      scene: { camera: { position: { x: number; y: number; z: number } }; playerModel: { visible: boolean; position: { x: number; z: number } } };
     } }).__vet;
     const c = v.scene.camera.position;
     const p = v.player;
     return {
       dist: Math.hypot(c.x - p.x, c.y - 1.3, c.z - p.z),
       camY: c.y,
-      charVisible: v.scene.playerGroup.visible,
-      charX: v.scene.playerGroup.position.x,
-      charZ: v.scene.playerGroup.position.z,
+      charVisible: v.scene.playerModel.visible,
+      charX: v.scene.playerModel.position.x,
+      charZ: v.scene.playerModel.position.z,
       playerX: p.x,
       playerZ: p.z,
     };

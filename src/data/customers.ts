@@ -11,12 +11,12 @@ export interface NpcDef {
 
 export const NPC_POOL: NpcDef[] = [
   { name: 'Rina', petName: 'Mochi', petKind: 'kucing', color: 0xd4a074 },
-  { name: 'Budi', petName: 'Bruno', petKind: 'anjing', color: 0x7fa8c9 },
+  { name: 'Bimo', petName: 'Bruno', petKind: 'anjing', color: 0x7fa8c9 },
   { name: 'Sari', petName: 'Luna', petKind: 'kucing', color: 0xc98b7b },
   { name: 'Andi', petName: 'Max', petKind: 'anjing', color: 0x97b199 },
   { name: 'Dewi', petName: 'Kiki', petKind: 'kucing', color: 0xd7c084 },
   { name: 'Rudi', petName: 'Rocky', petKind: 'anjing', color: 0x8baaa4 },
-  { name: 'Maya', petName: 'Milo', petKind: 'kucing', color: 0xcc8b76 },
+  { name: 'Mira', petName: 'Milo', petKind: 'kucing', color: 0xcc8b76 },
   { name: 'Agus', petName: 'Bella', petKind: 'anjing', color: 0xaab7cb },
 ];
 
