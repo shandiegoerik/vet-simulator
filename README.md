@@ -26,7 +26,16 @@ Node ≥ 20 (dikembangkan dengan Node 24.22.1). `package-lock.json` ikut di-comm
 
 - **Kamera third-person (TPP):** karakter terlihat dari belakang — kamera orbit
   ~4 m di belakang, ~2,3 m di atas. **WASD** jalan (relatif arah kamera) ·
-  **Mouse / drag** putar kamera (klik canvas untuk pointer lock) · **E** interaksi
+  **Drag mouse** di dunia 3D putar kamera · **Klik** pelanggan/NPC untuk bicara
+  atau layani · **E** interaksi
+- **Mouse PC bebas klik (default):** kursor tidak pernah terkunci sendiri —
+  semua tombol HUD/menu/katalog/dialog selalu bisa diklik. Putar kamera
+  dengan tahan + seret mouse di canvas (gerak ≤5 px dihitung klik, bukan drag).
+  **Pointer lock itu opt-in:** tombol **🎥 Kunci Mouse** di HUD atau tombol
+  **L** untuk mouse-look; **Esc** melepas kunci (Esc kedua = jeda), tombol
+  **L** / tombol HUD lagi juga melepas. Saat terkunci tampil hint "Esc untuk
+  melepas mouse"; membuka HP/dialog/panel apa pun melepas kunci otomatis,
+  dan kunci tidak pernah aktif lagi sendiri saat panel ditutup.
 - **1–4** pilih slot tangan · **Q** kembalikan barang · **H** HP · **Tab** buku kas · **Esc** jeda
 - Mobile landscape: joystick kiri jalan (relatif kamera), drag kanan untuk memutar kamera, tombol **E**.
 - **Landscape saja:** game dirancang untuk layar lebar. Di layar potret (HP tegak) muncul overlay "Putar HP ke landscape" dan simulasi dijeda sampai kembali landscape.

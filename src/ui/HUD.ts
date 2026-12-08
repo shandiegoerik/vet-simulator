@@ -16,6 +16,8 @@ export interface HudCallbacks {
   onOpenSettings: () => void;
   onInteract: () => void;
   onSelectSlot: (slot: number) => void;
+  /** Toggle pointer lock opt-in (tombol 🎥 Kunci Mouse). */
+  onTogglePointerLock: () => void;
 }
 
 export class HUD {
@@ -203,9 +205,11 @@ export class HUD {
         </div>
         <div class="cluster">
           <div class="pill"><div class="tiny" id="hud-level">Level 1 · Pet Shop Pemula</div><div class="val" id="hud-xp">0 / 120 XP</div><div class="xp"><i id="hud-xpbar"></i></div></div>
+          <button class="tool" id="btn-pointer-lock" aria-label="Kunci mouse untuk mouse-look" title="Kunci mouse (L) — Esc untuk melepas">🎥<small>Kunci Mouse</small></button>
           <button class="tool" id="btn-settings" aria-label="Pengaturan">⚙</button>
         </div>
       </div>
+      <div id="lock-hint" style="display:none">🔓 Mouse terkunci — tekan <b>Esc</b> untuk melepas · <b>L</b> juga bisa</div>
       <div class="hud-mid">
         <div class="panel mission" id="mission-panel"><div class="tiny">Misi hari ini</div><div id="mission-list"></div></div>
       </div>
@@ -222,7 +226,7 @@ export class HUD {
       <div class="tpp-dot" aria-hidden="true"></div>
       <button class="prompt" id="interact-prompt" style="display:none"></button>
       <div class="hud-bottom">
-        <div class="hint" id="controls-hint">Klik pelanggan / tombol Layani → klik barang di katalog → otomatis terbayar &nbsp;|&nbsp; W A S D · Jalan &nbsp;|&nbsp; Mouse / Drag · Putar kamera &nbsp;|&nbsp; H · HP</div>
+        <div class="hint" id="controls-hint">Drag mouse · Putar kamera &nbsp;|&nbsp; L · Kunci/lepas mouse &nbsp;|&nbsp; Klik pelanggan / tombol Layani → klik katalog → otomatis terbayar &nbsp;|&nbsp; W A S D · Jalan &nbsp;|&nbsp; H · HP</div>
         <div class="slots" id="hotbar"></div>
         <div class="tools">
           <button class="tool" id="btn-phone">📱<small>HP · H</small></button>
@@ -238,6 +242,7 @@ export class HUD {
       <div id="tutorial-bar" style="display:none"></div>
     `;
     document.getElementById('btn-settings')!.addEventListener('click', () => cb.onOpenSettings());
+    document.getElementById('btn-pointer-lock')!.addEventListener('click', () => cb.onTogglePointerLock());
     document.getElementById('btn-phone')!.addEventListener('click', () => cb.onOpenPhone());
     document.getElementById('btn-checkout')!.addEventListener('click', () => cb.onOpenCheckout());
     document.getElementById('interact-prompt')!.addEventListener('click', () => cb.onInteract());
@@ -318,10 +323,21 @@ export class HUD {
       const touchUi = document.getElementById('touch-ui')!;
       touchUi.style.display = isTouch || this.layoutEditing ? 'block' : 'none';
       document.getElementById('controls-hint')!.style.display = isTouch ? 'none' : 'block';
+      // Pointer lock hanya untuk mouse desktop — di sentuh tombolnya disembunyikan.
+      document.getElementById('btn-pointer-lock')!.style.display = isTouch ? 'none' : '';
     };
     window.addEventListener('resize', checkTouch);
     window.addEventListener('orientationchange', checkTouch);
     checkTouch();
+  }
+
+  /** Perbarui label tombol kunci mouse + hint lepas saat status lock berubah. */
+  setPointerLocked(locked: boolean): void {
+    const btn = document.getElementById('btn-pointer-lock')!;
+    btn.innerHTML = locked ? '🔓<small>Lepas Mouse</small>' : '🎥<small>Kunci Mouse</small>';
+    btn.classList.toggle('active', locked);
+    btn.setAttribute('aria-label', locked ? 'Lepas kunci mouse' : 'Kunci mouse untuk mouse-look');
+    document.getElementById('lock-hint')!.style.display = locked ? 'block' : 'none';
   }
 
   /** Tampilkan/sembunyikan overlay "putar ke landscape". */

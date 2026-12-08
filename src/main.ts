@@ -225,6 +225,7 @@ const hud = new HUD(game, {
   onOpenSettings: () => menus.showSettings(false),
   onInteract: () => doInteract(),
   onSelectSlot: (slot) => { hud.selectedSlot = slot; },
+  onTogglePointerLock: () => input.togglePointerLock(),
 });
 
 const input = new InputManager(canvas, {
@@ -255,6 +256,7 @@ const input = new InputManager(canvas, {
     if (portraitPaused) return;
     player.look(dx, dy, game.state.settings.sensitivity);
   },
+  onPointerLockChange: (locked) => hud.setPointerLocked(locked),
   onWorldClick: (x, y) => {
     if (context !== 'gameplay' || portraitPaused) return;
     const pick = npcRenderer.pickAt(x, y, canvas);
@@ -535,4 +537,4 @@ input.context = 'title';
 scene.setQuality(game.state.settings.quality);
 
 // Hook untuk e2e / debugging (bukan backend — hanya akses lokal)
-(window as unknown as { __vet?: unknown }).__vet = { game, player, scene, menus, hud, npcRenderer };
+(window as unknown as { __vet?: unknown }).__vet = { game, player, scene, menus, hud, npcRenderer, input };

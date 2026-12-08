@@ -589,7 +589,7 @@ export class Menus {
         <button data-action="import-save">⬆ Impor Save (JSON)</button>
         <input type="file" id="import-file" accept="application/json" style="display:none">
       </div>
-      <p class="note">WASD jalan (relatif kamera) · Mouse/drag putar kamera · E interaksi · H HP · Tab tas · Q kembalikan barang · Esc jeda.<br>Mobile: joystick kiri, drag kanan untuk memutar kamera, tombol E.</p>
+      <p class="note">WASD jalan (relatif kamera) · Mouse bebas diklik — drag di dunia 3D untuk putar kamera · L / tombol 🎥 Kunci Mouse untuk mouse-look (pointer lock, Esc melepas; modal dibuka = lepas otomatis) · E interaksi · H HP · Tab tas · Q kembalikan barang · Esc jeda.<br>Mobile: joystick kiri, drag kanan untuk memutar kamera, tombol E.</p>
       <button class="primary" data-action="close">Selesai</button>`);
     this.modal.querySelectorAll('[data-quality]').forEach((b) => {
       b.addEventListener('click', () => {
